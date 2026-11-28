@@ -1,0 +1,71 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Delete QR Code</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f6f9;
+            padding: 40px 20px;
+        }
+
+        .container {
+            max-width: 450px;
+            margin: auto;
+            background: white;
+            padding: 30px;
+            border-radius: 12px;
+            text-align: center;
+        }
+
+        button, a {
+            display: inline-block;
+            padding: 12px 20px;
+            margin: 10px 5px;
+            border: none;
+            border-radius: 7px;
+            text-decoration: none;
+            cursor: pointer;
+            font-size: 15px;
+        }
+
+        button {
+            background: #dc3545;
+            color: white;
+        }
+
+        a {
+            background: #ddd;
+            color: #222;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+
+    <h2>Delete QR Code?</h2>
+
+    <p>Are you sure you want to delete:</p>
+
+    <strong>{{ qr_code.name }}</strong>
+
+    <p>This action cannot be undone.</p>
+
+    <form method="POST" action="{% url 'Qr_delete' qr_code.pk %}">
+        {% csrf_token %}
+        <button type="submit">Yes, Delete</button>
+        <a href="{% url 'Qr_history' %}">Cancel</a>
+
+        <a href="{% url 'Qr_edit' qr_code.pk %}">
+    Edit QR Code
+</a>
+    </form>
+
+</div>
+
+</body>
+</html>

@@ -1,0 +1,137 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QR Code History</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f6f9;
+            margin: 0;
+            padding: 40px 20px;
+            color: #222;
+        }
+
+        .container {
+            max-width: 900px;
+            margin: auto;
+            background: white;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 5px 20px rgba(0,0,0,.08);
+        }
+
+        h1 {
+            text-align: center;
+        }
+
+        .top-link {
+            display: inline-block;
+            margin-bottom: 20px;
+            color: #0040ff;
+            text-decoration: none;
+        }
+
+        .qr-item {
+            padding: 18px 0;
+            border-bottom: 1px solid #eee;
+        }
+
+        .qr-item:last-child {
+            border-bottom: none;
+        }
+
+        .qr-item h3 {
+            margin: 0 0 8px;
+        }
+
+        .details {
+            color: #666;
+            font-size: 14px;
+            margin: 5px 0;
+        }
+
+        .empty {
+            text-align: center;
+            color: #666;
+            padding: 35px 0;
+        }
+
+        @media (max-width: 480px) {
+            .container {
+                padding: 20px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<main class="container">
+
+    <a href="{% url 'Qr_generator' %}" class="top-link">
+        ← Back to QR Generator
+    </a>
+
+    <h1>My QR Code History</h1>
+
+    {% if qr_codes %}
+
+        {% for qr in qr_codes %}
+
+            <article class="qr-item">
+
+                <h3>
+    <a href="{% url 'Qr_detail' qr.pk %}">
+        {{ qr.name }}
+    </a>
+</h3>
+
+                <p class="details">
+                    Type: {{ qr.get_qr_type_display }}
+                </p>
+
+                <p class="details">
+                    Mode: {{ qr.get_qr_mode_display }}
+                </p>
+
+                <p class="details">
+                    Created: {{ qr.created_at|date:"d M Y, H:i" }}
+                </p>
+
+                <p class="details">
+                    Status:
+                    {% if qr.is_active %}
+                        Active
+                    {% else %}
+                        Inactive
+                    {% endif %}
+                </p>
+                 <a href="{% url 'Qr_delete' qr.pk %}">
+    Delete
+</a>
+
+            </article>
+           
+
+        {% endfor %}
+
+    {% else %}
+
+        <p class="empty">
+            You haven't generated any QR codes yet.
+        </p>
+
+    {% endif %}
+
+</main>
+
+</body>
+</html>

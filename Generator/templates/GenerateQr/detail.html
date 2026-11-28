@@ -1,0 +1,77 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QR Code Details</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f6f9;
+            padding: 40px 20px;
+            color: #222;
+        }
+
+        .container {
+            max-width: 600px;
+            margin: auto;
+            padding: 30px;
+            background: white;
+            border-radius: 12px;
+            text-align: center;
+        }
+
+        img {
+            width: 300px;
+            max-width: 100%;
+            margin: 20px auto;
+        }
+
+        a {
+            display: inline-block;
+            padding: 12px 20px;
+            margin: 8px;
+            background: #0040ff;
+            color: white;
+            text-decoration: none;
+            border-radius: 7px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+
+    <h1>{{ qr_code.name }}</h1>
+
+    <p>Type: {{ qr_code.get_qr_type_display }}</p>
+    <p>Created: {{ qr_code.created_at|date:"d M Y, H:i" }}</p>
+
+    <img
+        src="data:image/png;base64,{{ qr_image }}"
+        alt="QR Code"
+    >
+
+    <br>
+
+    <div class="download-buttons">
+
+    <a href="{% url 'download_qr_png' qr_code.pk %}">
+        Download PNG
+    </a>
+
+    <a href="{% url 'download_qr_svg' qr_code.pk %}">
+        Download SVG
+    </a>
+
+</div>
+
+    <a href="{% url 'Qr_history' %}">
+        Back to History
+    </a>
+
+</div>
+
+</body>
+</html>

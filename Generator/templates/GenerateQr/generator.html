@@ -1,0 +1,191 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>QR Code Generator</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f6f9;
+            margin: 0;
+            padding: 40px 20px;
+            color: #222;
+        }
+
+        .container {
+            max-width: 650px;
+            margin: auto;
+            padding: 35px;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 5px 20px rgba(0, 0, 0, 0.08);
+        }
+
+        h1 {
+            text-align: center;
+            margin-bottom: 10px;
+        }
+
+        .description {
+            text-align: center;
+            color: #666;
+            margin-bottom: 30px;
+        }
+
+        label {
+            display: block;
+            font-weight: bold;
+            margin: 18px 0 10px;
+        }
+
+        textarea, input, select {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid #ccc;
+            border-radius: 7px;
+            font-size: 15px;
+        }
+
+        input[type="color"] {
+            height: 45px;
+            padding: 4px;
+        }
+
+        textarea {
+            resize: vertical;
+            font-family: inherit;
+        }
+
+        button, .download-btn {
+            display: inline-block;
+            padding: 12px 22px;
+            border: none;
+            border-radius: 7px;
+            background: #0040ff;
+            color: white;
+            font-size: 15px;
+            cursor: pointer;
+            text-decoration: none;
+        }
+
+        button {
+            width: 100%;
+            margin-top: 22px;
+        }
+
+        button:hover, .download-btn:hover {
+            background: #0030cc;
+        }
+
+        .errors {
+            color: #d93025;
+            margin-top: 8px;
+            font-size: 14px;
+        }
+
+        .design-section {
+            margin-top: 25px;
+            padding-top: 15px;
+            border-top: 1px solid #eee;
+        }
+
+        .qr-result {
+            text-align: center;
+            margin-top: 35px;
+            padding-top: 25px;
+            border-top: 1px solid #eee;
+        }
+
+        .qr-result img {
+            display: block;
+            width: 300px;
+            max-width: 100%;
+            margin: 20px auto;
+        }
+
+        @media (max-width: 480px) {
+            .container {
+                padding: 22px;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+<main class="container">
+
+    <h1>QR Code Generator</h1>
+
+    <p class="description">
+        Generate and customize your QR codes.
+    </p>
+
+    <form method="POST" enctype="multipart/form-data">
+        {% csrf_token %}
+
+        <label for="{{ form.content.id_for_label }}">
+            Enter your text or URL
+        </label>
+
+        {{ form.content }}
+
+        {% if form.content.errors %}
+            <div class="errors">{{ form.content.errors }}</div>
+        {% endif %}
+
+        <section class="design-section">
+
+            <h3>Customize Your QR Code</h3>
+
+            {{ design_form.as_p }}
+
+            {% if design_form.errors %}
+                <div class="errors">
+                    {{ design_form.errors }}
+                </div>
+            {% endif %}
+
+        </section>
+
+        <button type="submit">
+            Generate QR Code
+        </button>
+
+    </form>
+
+    {% if qr_image %}
+
+        <section class="qr-result">
+
+            <h2>Your QR Code</h2>
+
+            <img
+                src="data:image/png;base64,{{ qr_image }}"
+                alt="Generated QR Code"
+            >
+
+            <a
+                class="download-btn"
+                href="data:image/png;base64,{{ qr_image }}"
+                download="my-qr-code.png"
+            >
+                Download PNG
+            </a>
+
+        </section>
+
+    {% endif %}
+
+</main>
+
+</body>
+</html>
