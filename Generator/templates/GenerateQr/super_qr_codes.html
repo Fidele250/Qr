@@ -1,0 +1,115 @@
+
+{% extends 'base.html' %}
+
+{% block title %}Manage QR Codes{% endblock %}
+
+{% block content %}
+<div class="py-10">
+    <div class="mb-8 flex flex-wrap items-center justify-between gap-4">
+        <div>
+            <h1 class="text-3xl font-bold text-[#172554]">
+                QR Code Management
+            </h1>
+            <p class="mt-2 text-slate-500">
+                View and manage all generated QR codes.
+            </p>
+        </div>
+
+        <a href="{% url 'super_dashboard' %}"
+           class="rounded-lg border border-slate-300 px-4 py-2 hover:bg-slate-50">
+            Back to Dashboard
+        </a>
+    </div>
+
+    <form method="GET" class="mb-6 flex gap-3">
+        <input
+            type="search"
+            name="q"
+            value="{{ search_query }}"
+            placeholder="Search name, content, owner or short code..."
+            class="min-w-0 flex-1 rounded-lg border border-slate-300 px-4 py-3"
+        >
+        <button type="submit"
+                class="rounded-lg bg-[#0040FF] px-5 py-3 font-semibold text-white">
+            Search
+        </button>
+    </form>
+
+    <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+        <table class="w-full text-left text-sm">
+            <thead class="bg-slate-50 text-slate-600">
+                <tr>
+                    <th class="p-4">ID</th>
+                    <th class="p-4">Name</th>
+                    <th class="p-4">Owner</th>
+                    <th class="p-4">Type</th>
+                    <th class="p-4">Mode</th>
+                    <th class="p-4">Status</th>
+                    <th class="p-4">Created</th>
+                    <th class="p-4">Actions</th>
+                </tr>
+            </thead>
+
+            <tbody class="divide-y divide-slate-100">
+                {% for qr in page_obj %}
+                <tr class="hover:bg-slate-50">
+                    <td class="p-4">{{ qr.id }}</td>
+                    <td class="p-4 font-medium text-[#172554]">
+                        {{ qr.name }}
+                    </td>
+                    <td class="p-4">{{ qr.user.username }}</td>
+                    <td class="p-4">{{ qr.get_qr_type_display }}</td>
+                    <td class="p-4">{{ qr.get_qr_mode_display }}</td>
+                    <td class="p-4">
+                        {% if qr.is_active %}
+                            <span class="text-teal-600">Active</span>
+                        {% else %}
+                            <span class="text-red-600">Inactive</span>
+                        {% endif %}
+                    </td>
+                    <td class="p-4">{{ qr.created_at|date:"d M Y" }}</td>
+                    <td class="p-4">
+                        <a href="{% url 'super_qr_edit' qr.pk %}"
+                           class="font-medium text-[#0040FF] hover:underline">
+                            Edit
+                        </a>
+                        <a href="{% url 'super_qr_delete' qr.pk %}"
+                           class="ml-3 font-medium text-red-600 hover:underline">
+                            Delete
+                        </a>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="8" class="p-8 text-center text-slate-500">
+                        No QR codes found.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <div class="mt-6 flex flex-wrap items-center justify-between gap-3">
+        <p class="text-sm text-slate-500">
+            Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}
+        </p>
+
+        <div class="flex gap-2">
+            {% if page_obj.has_previous %}
+                <a href="?q={{ search_query|urlencode }}&page={{ page_obj.previous_page_number }}"
+                   class="rounded-lg border border-slate-300 px-4 py-2">
+                    Previous
+                </a>
+            {% endif %}
+
+            {% if page_obj.has_next %}
+                <a href="?q={{ search_query|urlencode }}&page={{ page_obj.next_page_number }}"
+                   class="rounded-lg border border-slate-300 px-4 py-2">
+                    Next
+                </a>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

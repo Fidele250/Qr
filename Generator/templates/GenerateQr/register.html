@@ -1,67 +1,135 @@
 
 {% extends 'base.html' %}
 
-{% block title %}Create Account{% endblock %}
+{% block title %}Create Account | QR Generator{% endblock %}
 
 {% block content %}
-<div class="auth-container">
-    <h2>Create Your Account</h2>
 
-    {% if messages %}
-        {% for message in messages %}
-            <p>{{ message }}</p>
-        {% endfor %}
-    {% endif %}
+<section class="min-h-[75vh] bg-slate-50 px-4 py-12 sm:py-16">
 
-    <form method="POST">
-        {% csrf_token %}
+    <div class="mx-auto max-w-md">
 
-        <div>
-            <label for="username">Username</label>
-            <input
-                type="text"
-                name="username"
-                id="username"
-                required
-            >
+        <div class="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-9">
+
+            <!-- HEADER -->
+            <div class="mb-8 text-center">
+                <h1 class="text-3xl font-bold tracking-tight text-[#172554]">
+                    Create Your Account
+                </h1>
+
+                <p class="mt-2 text-sm text-slate-500">
+                    Join us and start creating your QR codes.
+                </p>
+            </div>
+
+            <!-- DJANGO MESSAGES -->
+            {% if messages %}
+                <div class="mb-6 space-y-2">
+                    {% for message in messages %}
+                        <div class="rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">
+                            {{ message }}
+                        </div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+
+            <!-- REGISTRATION FORM -->
+            <form method="POST" class="space-y-5">
+                {% csrf_token %}
+
+                <div>
+                    <label for="username"
+                           class="mb-2 block text-sm font-semibold text-[#172554]">
+                        Username
+                    </label>
+
+                    <input
+                        type="text"
+                        name="username"
+                        id="username"
+                        placeholder="Choose a username"
+                        autocomplete="username"
+                        required
+                        class="w-full rounded-lg border border-slate-300 bg-white px-4 py-3 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-[#0040FF] focus:ring-2 focus:ring-[#0040FF]/15"
+                    >
+                </div>
+
+                <div>
+                    <label for="email"
+                           class="mb-2 block text-sm font-semibold text-[#172554]">
+                        Email Address
+                    </label>
+
+                    <input
+                        type="email"
+                        name="email"
+                        id="email"
+                        placeholder="Enter your email address"
+                        autocomplete="email"
+                        required
+                        class="w-full rounded-lg border border-slate-300 bg-white px-4 py-3 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-[#0040FF] focus:ring-2 focus:ring-[#0040FF]/15"
+                    >
+                </div>
+
+                <div>
+                    <label for="password"
+                           class="mb-2 block text-sm font-semibold text-[#172554]">
+                        Password
+                    </label>
+
+                    <input
+                        type="password"
+                        name="password"
+                        id="password"
+                        placeholder="Create a password"
+                        autocomplete="new-password"
+                        required
+                        class="w-full rounded-lg border border-slate-300 bg-white px-4 py-3 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-[#0040FF] focus:ring-2 focus:ring-[#0040FF]/15"
+                    >
+                </div>
+
+                <div>
+                    <label for="confirm_password"
+                           class="mb-2 block text-sm font-semibold text-[#172554]">
+                        Confirm Password
+                    </label>
+
+                    <input
+                        type="password"
+                        name="confirm_password"
+                        id="confirm_password"
+                        placeholder="Enter your password again"
+                        autocomplete="new-password"
+                        required
+                        class="w-full rounded-lg border border-slate-300 bg-white px-4 py-3 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-[#0040FF] focus:ring-2 focus:ring-[#0040FF]/15"
+                    >
+                </div>
+
+                <button
+                    type="submit"
+                    class="w-full rounded-lg bg-[#0040FF] px-5 py-3 font-semibold text-white transition hover:bg-[#0035D9] focus:outline-none focus:ring-2 focus:ring-[#0040FF] focus:ring-offset-2"
+                >
+                    Create Account
+                </button>
+
+            </form>
+
+            <!-- LOGIN LINK -->
+            <div class="mt-7 border-t border-slate-100 pt-6 text-center">
+                <p class="text-sm text-slate-500">
+                    Already have an account?
+
+                    <a href="{% url 'login' %}"
+                       class="font-semibold text-[#0040FF] hover:underline">
+                        Login
+                    </a>
+                </p>
+            </div>
+
         </div>
 
-        <div>
-            <label for="email">Email Address</label>
-            <input
-                type="email"
-                name="email"
-                id="email"
-                required
-            >
-        </div>
+    </div>
 
-        <div>
-            <label for="password">Password</label>
-            <input
-                type="password"
-                name="password"
-                id="password"
-                required
-            >
-        </div>
+</section>
 
-        <div>
-            <label for="confirm_password">Confirm Password</label>
-            <input
-                type="password"
-                name="confirm_password"
-                id="confirm_password"
-                required
-            >
-        </div>
-
-        <button type="submit">Register</button>
-    </form>
-
-    <p>
-        Already have an account?
-        <a href="{% url 'login' %}">Login</a>
-    </p>
-</div>
 {% endblock %}

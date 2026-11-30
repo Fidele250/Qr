@@ -3,224 +3,494 @@
 
 {% block title %}QR Code Generator{% endblock %}
 
-{% block extra_css %}
-<style>
-    .container {
-        max-width: 650px;
-        margin: auto;
-        padding: 35px;
-        background: white;
-        border-radius: 12px;
-        box-shadow: 0 5px 20px rgba(0, 0, 0, 0.08);
-    }
-
-    h1 {
-        text-align: center;
-        margin-bottom: 10px;
-    }
-
-    .description {
-        text-align: center;
-        color: #666;
-        margin-bottom: 30px;
-    }
-
-    label {
-        display: block;
-        font-weight: bold;
-        margin: 18px 0 10px;
-    }
-
-    textarea,
-    input:not([type="radio"]),
-    select {
-        width: 100%;
-        padding: 12px;
-        border: 1px solid #ccc;
-        border-radius: 7px;
-        font-size: 15px;
-    }
-
-    input[type="color"] {
-        height: 45px;
-        padding: 4px;
-    }
-
-    input[type="radio"] {
-        width: auto;
-        margin-right: 8px;
-    }
-
-    textarea {
-        resize: vertical;
-        font-family: inherit;
-    }
-
-    .qr-mode-options ul {
-        list-style: none;
-        padding: 0;
-        margin: 10px 0;
-    }
-
-    .qr-mode-options li {
-        margin: 12px 0;
-    }
-
-    .qr-mode-options label {
-        display: inline;
-        font-weight: normal;
-        margin: 0;
-    }
-
-    .generate-btn,
-    .download-btn {
-        display: inline-block;
-        padding: 12px 22px;
-        border: none;
-        border-radius: 7px;
-        background: #0040ff;
-        color: white;
-        font-size: 15px;
-        cursor: pointer;
-        text-decoration: none;
-    }
-
-    .generate-btn {
-        width: 100%;
-        margin-top: 22px;
-    }
-
-    .generate-btn:hover,
-    .download-btn:hover {
-        background: #0030cc;
-    }
-
-    .errors {
-        color: #d93025;
-        margin-top: 8px;
-        font-size: 14px;
-    }
-
-    .design-section {
-        margin-top: 25px;
-        padding-top: 15px;
-        border-top: 1px solid #eee;
-    }
-
-    .qr-result {
-        text-align: center;
-        margin-top: 35px;
-        padding-top: 25px;
-        border-top: 1px solid #eee;
-    }
-
-    .qr-result img {
-        display: block;
-        width: 300px;
-        max-width: 100%;
-        margin: 20px auto;
-    }
-
-    @media (max-width: 480px) {
-        .container {
-            padding: 22px;
-        }
-    }
-</style>
-{% endblock %}
-
-
 {% block content %}
 
-<main class="container">
+<div class="bg-slate-50 min-h-screen py-10 px-4">
 
-    <h1>QR Code Generator</h1>
+    <div class="max-w-7xl mx-auto">
 
-    <p class="description">
-        Generate and customize your QR codes.
-    </p>
+        <div class="mb-8">
+            <h1 class="text-3xl font-bold text-[#172554]">
+                QR Code Generator
+            </h1>
+            <p class="text-slate-600 mt-2">
+                Create, customize and manage your QR codes.
+            </p>
+        </div>
 
-    <form method="POST" enctype="multipart/form-data">
-        {% csrf_token %}
+        <div class="grid grid-cols-1 lg:grid-cols-5 gap-6 items-start">
 
-        <label for="{{ form.name.id_for_label }}">
-            QR Code Name
-        </label>
+            <!-- LEFT: GENERATOR FORM -->
+            <section class="lg:col-span-3 bg-white rounded-xl shadow-sm border border-slate-200 p-6">
 
-        {{ form.name }}
+                <h2 class="text-xl font-semibold text-[#172554] mb-6">
+                    Create Your QR Code
+                </h2>
 
-        {% if form.name.errors %}
-            <div class="errors">{{ form.name.errors }}</div>
-        {% endif %}
+                <form method="POST" enctype="multipart/form-data">
+                    {% csrf_token %}
 
+                    {% if form.non_field_errors %}
+                        <div class="text-red-600 mb-4">
+                            {{ form.non_field_errors }}
+                        </div>
+                    {% endif %}
 
-        <label for="{{ form.content.id_for_label }}">
-            Enter your text or URL
-        </label>
+                    <!-- QR NAME -->
+                    <div class="mb-5">
+                        <label for="{{ form.name.id_for_label }}"
+                               class="block font-medium text-slate-700 mb-2">
+                            QR Code Name
+                        </label>
 
-        {{ form.content }}
+                        {{ form.name }}
 
-        {% if form.content.errors %}
-            <div class="errors">{{ form.content.errors }}</div>
-        {% endif %}
+                        {% for error in form.name.errors %}
+                            <p class="text-red-600 text-sm mt-1">{{ error }}</p>
+                        {% endfor %}
+                    </div>
 
+                    <!-- QR TYPE -->
+                    <div class="mb-5">
+                        <label for="{{ form.qr_type.id_for_label }}"
+                               class="block font-medium text-slate-700 mb-2">
+                            Select QR Content Type
+                        </label>
 
-        <section class="qr-mode-options">
+                        <select name="{{ form.qr_type.html_name }}"
+                                id="{{ form.qr_type.id_for_label }}"
+                                class="w-full border border-slate-300 rounded-lg p-3 focus:ring-2 focus:ring-blue-500">
+                            {% for value, label in form.qr_type.field.choices %}
+                                <option value="{{ value }}"
+                                    {% if form.qr_type.value == value %}selected{% endif %}>
+                                    {{ label }}
+                                </option>
+                            {% endfor %}
+                        </select>
 
-            <label>Choose QR Code Type</label>
+                        {% for error in form.qr_type.errors %}
+                            <p class="text-red-600 text-sm mt-1">{{ error }}</p>
+                        {% endfor %}
+                    </div>
 
-            {{ form.qr_mode }}
+                    <!-- URL -->
+                    <div data-qr-field="URL" class="qr-field mb-5">
+                        <label class="block font-medium mb-2">Website URL</label>
+                        {{ form.url }}
+                        {% for error in form.url.errors %}
+                            <p class="text-red-600 text-sm">{{ error }}</p>
+                        {% endfor %}
+                    </div>
 
-            {% if form.qr_mode.errors %}
-                <div class="errors">{{ form.qr_mode.errors }}</div>
-            {% endif %}
+                    <!-- TEXT -->
+                    <div data-qr-field="TEXT" class="qr-field mb-5">
+                        <label class="block font-medium mb-2">Your Text</label>
+                        {{ form.text }}
+                        {% for error in form.text.errors %}
+                            <p class="text-red-600 text-sm">{{ error }}</p>
+                        {% endfor %}
+                    </div>
 
-        </section>
+                    <!-- VCARD -->
+                    <div data-qr-field="VCARD" class="qr-field space-y-4 mb-5">
+                        <h3 class="font-semibold text-[#172554]">Contact Information</h3>
 
+                        <div>
+                            <label class="block font-medium mb-2">Full Name</label>
+                            {{ form.full_name }}
+                            {{ form.full_name.errors }}
+                        </div>
 
-        <section class="design-section">
+                        <div>
+                            <label class="block font-medium mb-2">Phone Number</label>
+                            {{ form.vcard_phone }}
+{{ form.vcard_phone.errors }}
+                        </div>
 
-            <h3>Customize Your QR Code</h3>
+                        <div>
+                            <label class="block font-medium mb-2">Email Address</label>
+                            {{ form.email }}
+                            {{ form.email.errors }}
+                        </div>
 
-            {{ design_form.as_p }}
+                        <div>
+                            <label class="block font-medium mb-2">Organization</label>
+                            {{ form.organization }}
+                            {{ form.organization.errors }}
+                        </div>
 
-            {% if design_form.errors %}
-                <div class="errors">{{ design_form.errors }}</div>
-            {% endif %}
+                        <div>
+                            <label class="block font-medium mb-2">Website</label>
+                            {{ form.website }}
+                            {{ form.website.errors }}
+                        </div>
+                    </div>
 
-        </section>
+                    <!-- WIFI -->
+                    <div data-qr-field="WIFI" class="qr-field space-y-4 mb-5">
+                        <h3 class="font-semibold text-[#172554]">Wi-Fi Information</h3>
 
+                        <div>
+                            <label class="block font-medium mb-2">Network Name (SSID)</label>
+                            {{ form.wifi_ssid }}
+                            {{ form.wifi_ssid.errors }}
+                        </div>
 
-        <button type="submit" class="generate-btn">
-            Generate QR Code
-        </button>
+                        <div>
+                            <label class="block font-medium mb-2">Security Type</label>
+                            {{ form.wifi_security }}
+                            {{ form.wifi_security.errors }}
+                        </div>
 
-    </form>
+                        <div id="wifi-password-field">
+                            <label class="block font-medium mb-2">Wi-Fi Password</label>
+                            {{ form.wifi_password }}
+                            {{ form.wifi_password.errors }}
+                        </div>
 
+                        <label class="flex items-center gap-2">
+                            {{ form.hidden_ssid }}
+                            Hidden network
+                        </label>
+                    </div>
 
-    {% if qr_image %}
+                    <!-- EMAIL -->
+                    <div data-qr-field="EMAIL" class="qr-field space-y-4 mb-5">
+                        <h3 class="font-semibold text-[#172554]">Email Information</h3>
 
-        <section class="qr-result">
+                        <div>
+                            <label class="block font-medium mb-2">Recipient Email</label>
+                            {{ form.email_recipient }}
+                            {{ form.email_recipient.errors }}
+                        </div>
 
-            <h2>Your QR Code</h2>
+                        <div>
+                            <label class="block font-medium mb-2">Subject</label>
+                            {{ form.email_subject }}
+                        </div>
 
-            <img
-                src="data:image/png;base64,{{ qr_image }}"
-                alt="Generated QR Code"
-            >
+                        <div>
+                            <label class="block font-medium mb-2">Message</label>
+                            {{ form.email_message }}
+                        </div>
+                    </div>
 
-            <a
-                class="download-btn"
-                href="data:image/png;base64,{{ qr_image }}"
-                download="my-qr-code.png"
-            >
-                Download PNG
-            </a>
+                    <!-- PHONE -->
+                    <div data-qr-field="PHONE" class="qr-field mb-5">
+                        <label class="block font-medium mb-2">Phone Number</label>
+                        {{ form.phone }}
+                        {{ form.phone.errors }}
+                    </div>
 
-        </section>
+                    <!-- SMS -->
+                    <div data-qr-field="SMS" class="qr-field space-y-4 mb-5">
+                        <h3 class="font-semibold text-[#172554]">SMS Information</h3>
 
-    {% endif %}
+                        <div>
+                            <label class="block font-medium mb-2">Phone Number</label>
+                            {{ form.sms_phone }}
+                            {{ form.sms_phone.errors }}
+                        </div>
 
-</main>
+                        <div>
+                            <label class="block font-medium mb-2">Message</label>
+                            {{ form.sms_message }}
+                        </div>
+                    </div>
+
+                    <!-- LOCATION -->
+                    <div data-qr-field="LOCATION" class="qr-field space-y-4 mb-5">
+                        <h3 class="font-semibold text-[#172554]">Location Information</h3>
+
+                        <div>
+                            <label class="block font-medium mb-2">Latitude</label>
+                            {{ form.latitude }}
+                            {{ form.latitude.errors }}
+                        </div>
+
+                        <div>
+                            <label class="block font-medium mb-2">Longitude</label>
+                            {{ form.longitude }}
+                            {{ form.longitude.errors }}
+                        </div>
+                    </div>
+
+                    <!-- QR MODE -->
+                    <div class="border-t border-slate-200 pt-5 mt-6">
+                        <label class="block font-medium text-slate-700 mb-3">
+                            QR Mode
+                        </label>
+
+                        {{ form.qr_mode }}
+
+                        {% for error in form.qr_mode.errors %}
+                            <p class="text-red-600 text-sm">{{ error }}</p>
+                        {% endfor %}
+
+                        <p class="text-sm text-slate-500 mt-2">
+                            Dynamic QR codes currently support website URLs only.
+                        </p>
+                    </div>
+
+                    <!-- CUSTOMIZATION -->
+                    <div class="border-t border-slate-200 pt-5 mt-6">
+                        <h3 class="text-lg font-semibold text-[#172554] mb-4">
+                            Customize Your QR Code
+                        </h3>
+
+                        {{ design_form.as_p }}
+
+                        {% if design_form.errors %}
+                            <div class="text-red-600 text-sm mt-3">
+                                {{ design_form.errors }}
+                            </div>
+                        {% endif %}
+                    </div>
+
+                    <button type="submit"
+                            class="w-full mt-6 bg-[#0040FF] hover:bg-blue-700 text-white font-semibold py-3 rounded-lg transition">
+                        Generate QR Code
+                    </button>
+
+                </form>
+
+                {% if qr_image %}
+                    <div class="border-t border-slate-200 mt-8 pt-6 text-center">
+                        <h3 class="text-xl font-semibold text-[#172554]">
+                            Your QR Code
+                        </h3>
+
+                        <img src="data:image/png;base64,{{ qr_image }}"
+                             alt="Generated QR Code"
+                             class="w-72 max-w-full mx-auto my-5">
+
+                        <a href="data:image/png;base64,{{ qr_image }}"
+                           download="my-qr-code.png"
+                           class="inline-block bg-[#0040FF] text-white px-6 py-3 rounded-lg">
+                            Download PNG
+                        </a>
+                    </div>
+                {% endif %}
+
+            </section>
+
+            <!-- RIGHT: FIELD GUIDE -->
+            <aside class="lg:col-span-2 bg-white rounded-xl shadow-sm border border-slate-200 p-6 lg:sticky lg:top-24">
+
+                <h2 class="text-xl font-semibold text-[#172554] mb-2">
+                    Field Guide
+                </h2>
+
+                <p class="text-sm text-slate-500 mb-6">
+                    Learn what information each field requires.
+                </p>
+
+                <div id="guide-content">
+                    <h3 id="guide-title" class="font-semibold text-[#0040FF] mb-3"></h3>
+                    <div id="guide-description" class="text-sm text-slate-600 space-y-4"></div>
+                </div>
+
+                <div class="border-t border-slate-200 mt-6 pt-5">
+                    <h3 class="font-semibold text-[#172554] mb-2">QR Code Name</h3>
+                    <p class="text-sm text-slate-600">
+                        Give your QR code a name so you can easily identify it in your history.
+                    </p>
+                </div>
+
+            </aside>
+
+        </div>
+    </div>
+</div>
+
+<style>
+    .qr-field {
+        display: none;
+    }
+
+    .qr-field input:not([type="checkbox"]),
+    .qr-field textarea,
+    .qr-field select,
+    form > div input:not([type="radio"]),
+    form > div textarea,
+    form > div select {
+        width: 100%;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        padding: 11px;
+        margin-top: 5px;
+    }
+
+    .qr-field textarea {
+        min-height: 100px;
+    }
+
+    .qr-field input:focus,
+    .qr-field textarea:focus,
+    .qr-field select:focus {
+        outline: none;
+        border-color: #0040ff;
+        box-shadow: 0 0 0 2px #0040ff20;
+    }
+
+    #id_qr_mode {
+        display: flex;
+        gap: 20px;
+        flex-wrap: wrap;
+    }
+
+    #id_qr_mode li {
+        list-style: none;
+    }
+    /* QR foreground and background color pickers */
+#id_foreground,
+#id_background {
+    display: block;
+    width: 100%;
+    height: 55px;
+    padding: 5px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    background: #ffffff;
+    cursor: pointer;
+}
+
+/* Customization field labels */
+form p label {
+    display: block;
+    font-weight: 600;
+    color: #334155;
+    margin-bottom: 8px;
+}
+
+/* Space between customization fields */
+form p {
+    margin-bottom: 18px;
+}
+</style>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+
+    const qrType = document.getElementById('id_qr_type');
+    const fields = document.querySelectorAll('.qr-field');
+    const guideTitle = document.getElementById('guide-title');
+    const guideDescription = document.getElementById('guide-description');
+
+    const guides = {
+        URL: {
+            title: 'Website URL QR Code',
+            description: [
+                ['Website URL', 'Enter the full address of your website, including https://.'],
+                ['QR Mode', 'Static stores the address directly. Dynamic uses a redirect, allowing you to change its destination later.']
+            ]
+        },
+        TEXT: {
+            title: 'Plain Text QR Code',
+            description: [
+                ['Your Text', 'Enter any message, instructions, or information you want people to read after scanning.'],
+                ['QR Mode', 'Plain text QR codes are currently supported in static mode.']
+            ]
+        },
+        VCARD: {
+            title: 'Contact Card QR Code',
+            description: [
+                ['Full Name', 'The name that will appear in the contact card.'],
+                ['Phone Number', 'A phone number people can save to their contacts.'],
+                ['Email Address', 'The contact’s email address.'],
+                ['Organization', 'The company or organization associated with the contact.'],
+                ['Website', 'The contact’s website, if available.']
+            ]
+        },
+        WIFI: {
+            title: 'Wi-Fi QR Code',
+            description: [
+                ['Network Name (SSID)', 'Enter the exact name of the wireless network.'],
+                ['Security Type', 'Choose WPA/WPA2, WEP, or No Password according to your network settings.'],
+                ['Wi-Fi Password', 'Enter the network password when the selected security type requires one.'],
+                ['Hidden Network', 'Enable this if the network does not broadcast its name.']
+            ]
+        },
+        EMAIL: {
+            title: 'Email QR Code',
+            description: [
+                ['Recipient Email', 'Enter the email address that should receive the message.'],
+                ['Subject', 'Add a suggested email subject.'],
+                ['Message', 'Add optional text to the email body.']
+            ]
+        },
+        PHONE: {
+            title: 'Phone QR Code',
+            description: [
+                ['Phone Number', 'Enter the phone number that should be opened when someone scans the code.']
+            ]
+        },
+        SMS: {
+            title: 'SMS QR Code',
+            description: [
+                ['Phone Number', 'Enter the recipient’s phone number.'],
+                ['Message', 'Add an optional message that will be prepared for the recipient.']
+            ]
+        },
+        LOCATION: {
+            title: 'Location QR Code',
+            description: [
+                ['Latitude', 'Enter the location’s latitude, between -90 and 90.'],
+                ['Longitude', 'Enter the location’s longitude, between -180 and 180.']
+            ]
+        }
+    };
+
+    function updateForm() {
+        const selectedType = qrType.value;
+
+        fields.forEach(function (field) {
+            field.style.display =
+                field.dataset.qrField === selectedType ? 'block' : 'none';
+        });
+
+        const guide = guides[selectedType];
+
+        guideTitle.textContent = guide.title;
+        guideDescription.innerHTML = '';
+
+        guide.description.forEach(function (item) {
+            const section = document.createElement('div');
+
+            const heading = document.createElement('p');
+            heading.className = 'font-semibold text-slate-700 mb-1';
+            heading.textContent = item[0];
+
+            const paragraph = document.createElement('p');
+            paragraph.textContent = item[1];
+
+            section.appendChild(heading);
+            section.appendChild(paragraph);
+            guideDescription.appendChild(section);
+        });
+
+        updateWifiPassword();
+    }
+
+    function updateWifiPassword() {
+        const security = document.getElementById('id_wifi_security');
+        const passwordField = document.getElementById('wifi-password-field');
+
+        if (security && passwordField) {
+            passwordField.style.display =
+                security.value === 'nopass' ? 'none' : 'block';
+        }
+    }
+
+    qrType.addEventListener('change', updateForm);
+
+    const wifiSecurity = document.getElementById('id_wifi_security');
+    if (wifiSecurity) {
+        wifiSecurity.addEventListener('change', updateWifiPassword);
+    }
+
+    updateForm();
+});
+</script>
 
 {% endblock %}

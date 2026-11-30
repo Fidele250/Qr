@@ -1,0 +1,134 @@
+
+{% extends 'base.html' %}
+
+{% block title %}{{ page_title }}{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-4xl py-10">
+
+    <!-- Page heading -->
+    <div class="mb-8">
+        <a href="{% url 'super_qr_codes' %}"
+           class="mb-4 inline-flex items-center text-sm font-medium text-[#0040FF] hover:underline">
+            &larr; Back to QR Codes
+        </a>
+
+        <h1 class="text-3xl font-bold text-[#172554]">
+            {{ page_title }}
+        </h1>
+
+        <p class="mt-2 text-slate-500">
+            Update QR code information and configuration.
+        </p>
+    </div>
+
+    <!-- Form container -->
+    <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+
+        <div class="border-b border-slate-200 bg-slate-50 px-8 py-5">
+            <h2 class="font-semibold text-[#172554]">
+                QR Code Information
+            </h2>
+            <p class="mt-1 text-sm text-slate-500">
+                Fields marked as required must be completed.
+            </p>
+        </div>
+
+        <form method="POST" class="p-8">
+            {% csrf_token %}
+
+            {% if form.non_field_errors %}
+                <div class="mb-6 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+                    {{ form.non_field_errors }}
+                </div>
+            {% endif %}
+
+            <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
+
+                {% for field in form %}
+                    <div class="{% if field.name == 'content' or field.name == 'user' %}md:col-span-2{% endif %}">
+
+                        <label for="{{ field.id_for_label }}"
+                               class="mb-2 block text-sm font-semibold text-slate-700">
+                            {{ field.label }}
+                        </label>
+
+                        {% if field.name == 'is_active' %}
+                            <label class="flex items-center gap-3 rounded-lg border border-slate-200 p-4">
+                                {{ field }}
+                                <span class="text-sm text-slate-700">
+                                    QR Code is active
+                                </span>
+                            </label>
+                        {% else %}
+                            {{ field }}
+                        {% endif %}
+
+                        {% if field.help_text %}
+                            <p class="mt-2 text-xs text-slate-500">
+                                {{ field.help_text }}
+                            </p>
+                        {% endif %}
+
+                        {% for error in field.errors %}
+                            <p class="mt-2 text-sm text-red-600">
+                                {{ error }}
+                            </p>
+                        {% endfor %}
+
+                    </div>
+                {% endfor %}
+
+            </div>
+
+            <div class="mt-8 flex flex-wrap justify-end gap-3 border-t border-slate-200 pt-6">
+
+                <a href="{% url 'super_qr_codes' %}"
+                   class="rounded-lg border border-slate-300 px-6 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">
+                    Cancel
+                </a>
+
+                <button type="submit"
+                        class="rounded-lg bg-[#0040FF] px-7 py-3 text-sm font-semibold text-white transition hover:bg-blue-700">
+                    Save Changes
+                </button>
+
+            </div>
+        </form>
+    </div>
+</div>
+
+<style>
+    .max-w-4xl input:not([type="checkbox"]),
+    .max-w-4xl select,
+    .max-w-4xl textarea {
+        width: 100%;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        padding: 11px 13px;
+        background: #ffffff;
+        color: #172554;
+        font-size: 14px;
+        outline: none;
+        transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    .max-w-4xl input:focus,
+    .max-w-4xl select:focus,
+    .max-w-4xl textarea:focus {
+        border-color: #0040ff;
+        box-shadow: 0 0 0 3px rgba(0, 64, 255, 0.10);
+    }
+
+    .max-w-4xl textarea {
+        min-height: 120px;
+        resize: vertical;
+    }
+
+    .max-w-4xl input[type="checkbox"] {
+        width: 18px;
+        height: 18px;
+        accent-color: #0040ff;
+    }
+</style>
+{% endblock %}

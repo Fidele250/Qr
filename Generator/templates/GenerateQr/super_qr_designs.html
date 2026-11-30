@@ -1,0 +1,141 @@
+
+{% extends 'base.html' %}
+
+{% block title %}{{ page_title }}{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-4xl py-10">
+
+    <!-- Header -->
+    <div class="mb-8">
+        <a href="{% url 'super_qr_designs' %}"
+           class="mb-4 inline-flex items-center gap-2 text-sm font-semibold text-[#0040FF] hover:underline">
+            <span>&larr;</span>
+            Back to QR Designs
+        </a>
+
+        <h1 class="text-3xl font-bold tracking-tight text-[#172554]">
+            {{ page_title }}
+        </h1>
+
+        <p class="mt-2 text-slate-500">
+            Manage QR code appearance, customization and design settings.
+        </p>
+    </div>
+
+    <!-- Form card -->
+    <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+
+        <div class="border-b border-slate-200 bg-slate-50 px-8 py-5">
+            <h2 class="text-lg font-semibold text-[#172554]">
+                Design Configuration
+            </h2>
+
+            <p class="mt-1 text-sm text-slate-500">
+                Configure colors, patterns, error correction, dimensions and logo.
+            </p>
+        </div>
+
+        <form method="POST"
+              enctype="multipart/form-data"
+              class="p-6 md:p-8">
+
+            {% csrf_token %}
+
+            <!-- General errors -->
+            {% if form.non_field_errors %}
+                <div class="mb-6 rounded-lg border border-red-200 bg-red-50 p-4">
+                    {% for error in form.non_field_errors %}
+                        <p class="text-sm text-red-700">{{ error }}</p>
+                    {% endfor %}
+                </div>
+            {% endif %}
+
+            <!-- Fields -->
+            <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
+
+                {% for field in form %}
+
+                    <div class="{% if field.name == 'qr_code' or field.name == 'logo' %}md:col-span-2{% endif %}">
+
+                        <label for="{{ field.id_for_label }}"
+                               class="mb-2 block text-sm font-semibold text-slate-700">
+                            {{ field.label }}
+                        </label>
+
+                        {% if field.name == 'foreground' or field.name == 'background' %}
+
+                            <div class="flex items-center gap-3">
+                                {{ field }}
+                                <span class="text-xs text-slate-500">
+                                    Choose a color
+                                </span>
+                            </div>
+
+                        {% elif field.name == 'logo' %}
+
+                            {% if design.logo %}
+                                <div class="mb-3 flex items-center gap-4 rounded-lg border border-slate-200 p-3">
+                                    <img src="{{ design.logo.url }}"
+                                         alt="Current QR logo"
+                                         class="h-16 w-16 rounded-lg border border-slate-200 object-contain">
+
+                                    <div>
+                                        <p class="text-sm font-semibold text-slate-700">
+                                            Current Logo
+                                        </p>
+                                        <a href="{{ design.logo.url }}"
+                                           target="_blank"
+                                           class="text-sm text-[#0040FF] hover:underline">
+                                            View uploaded logo
+                                        </a>
+                                    </div>
+                                </div>
+                            {% endif %}
+
+                            {{ field }}
+
+                        {% else %}
+
+                            {{ field }}
+
+                        {% endif %}
+
+                        {% if field.help_text %}
+                            <p class="mt-2 text-xs text-slate-500">
+                                {{ field.help_text }}
+                            </p>
+                        {% endif %}
+
+                        {% for error in field.errors %}
+                            <p class="mt-2 text-sm text-red-600">
+                                {{ error }}
+                            </p>
+                        {% endfor %}
+
+                    </div>
+
+                {% endfor %}
+
+            </div>
+
+            <!-- Buttons -->
+            <div class="mt-8 flex flex-wrap justify-end gap-3 border-t border-slate-200 pt-6">
+
+                <a href="{% url 'super_qr_designs' %}"
+                   class="rounded-lg border border-slate-300 px-6 py-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">
+                    Cancel
+                </a>
+
+                <button type="submit"
+                        class="rounded-lg bg-[#0040FF] px-7 py-3 text-sm font-semibold text-white transition hover:bg-blue-700">
+                    Save Changes
+                </button>
+
+            </div>
+
+        </form>
+    </div>
+
+</div>
+{% endblock %}

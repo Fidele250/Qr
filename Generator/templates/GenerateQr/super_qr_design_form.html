@@ -1,0 +1,126 @@
+
+{% extends 'base.html' %}
+
+{% block title %}{{ page_title }}{% endblock %}
+
+{% block content %}
+<div class="mx-auto max-w-4xl py-10">
+
+    <div class="mb-8">
+        <a href="{% url 'super_qr_designs' %}"
+           class="mb-4 inline-block text-sm font-medium text-[#0040FF] hover:underline">
+            &larr; Back to QR Designs
+        </a>
+
+        <h1 class="text-3xl font-bold text-[#172554]">
+            {{ page_title }}
+        </h1>
+
+        <p class="mt-2 text-slate-500">
+            Customize the appearance and settings of this QR code.
+        </p>
+    </div>
+
+    <div class="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+
+        <div class="border-b border-slate-200 bg-slate-50 px-8 py-5">
+            <h2 class="font-semibold text-[#172554]">
+                Design Configuration
+            </h2>
+            <p class="mt-1 text-sm text-slate-500">
+                Update colors, styles, error correction, size and logo.
+            </p>
+        </div>
+
+        <form method="POST" enctype="multipart/form-data" class="p-8">
+            {% csrf_token %}
+
+            {% if form.non_field_errors %}
+                <div class="mb-6 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+                    {{ form.non_field_errors }}
+                </div>
+            {% endif %}
+
+            <div class="grid grid-cols-1 gap-6 md:grid-cols-2">
+
+                {% for field in form %}
+                    <div class="{% if field.name == 'qr_code' or field.name == 'logo' %}md:col-span-2{% endif %}">
+
+                        <label for="{{ field.id_for_label }}"
+                               class="mb-2 block text-sm font-semibold text-slate-700">
+                            {{ field.label }}
+                        </label>
+
+                        {{ field }}
+
+                        {% if field.help_text %}
+                            <p class="mt-2 text-xs text-slate-500">
+                                {{ field.help_text }}
+                            </p>
+                        {% endif %}
+
+                        {% for error in field.errors %}
+                            <p class="mt-2 text-sm text-red-600">
+                                {{ error }}
+                            </p>
+                        {% endfor %}
+
+                    </div>
+                {% endfor %}
+
+            </div>
+
+            <div class="mt-8 flex justify-end gap-3 border-t border-slate-200 pt-6">
+
+                <a href="{% url 'super_qr_designs' %}"
+                   class="rounded-lg border border-slate-300 px-6 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+                    Cancel
+                </a>
+
+                <button type="submit"
+                        class="rounded-lg bg-[#0040FF] px-7 py-3 text-sm font-semibold text-white hover:bg-blue-700">
+                    Save Changes
+                </button>
+
+            </div>
+        </form>
+    </div>
+</div>
+
+<style>
+    .max-w-4xl input:not([type="checkbox"]):not([type="file"]):not([type="color"]),
+    .max-w-4xl select,
+    .max-w-4xl textarea {
+        width: 100%;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        padding: 11px 13px;
+        background: white;
+        color: #172554;
+        font-size: 14px;
+        outline: none;
+    }
+
+    .max-w-4xl input:focus,
+    .max-w-4xl select:focus,
+    .max-w-4xl textarea:focus {
+        border-color: #0040ff;
+        box-shadow: 0 0 0 3px rgba(0, 64, 255, 0.1);
+    }
+
+    .max-w-4xl input[type="color"] {
+        width: 100%;
+        height: 45px;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
+        padding: 4px;
+        background: white;
+    }
+
+    .max-w-4xl input[type="file"] {
+        width: 100%;
+        font-size: 14px;
+        color: #64748b;
+    }
+</style>
+{% endblock %}

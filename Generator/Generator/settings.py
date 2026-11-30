@@ -31,7 +31,7 @@ DEBUG = True
 
 ALLOWED_HOSTS = [
     'localhost',
-    '192.168.235.248',
+    '192.168.235.111',
 ]
 
 # Application definition
@@ -150,6 +150,11 @@ CACHES = {
         'TIMEOUT': 60,
     }
 }
+
+
+
+
+GEOIP_PATH = BASE_DIR / 'geoip'
 
 
 

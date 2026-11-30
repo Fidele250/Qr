@@ -7,12 +7,12 @@ import ipaddress
 from django.utils import timezone
 
 from django.shortcuts import render,redirect
-from django.contrib.auth.decorators import login_required
+from django.contrib.auth.decorators import login_required,login_not_required
 from django.views.decorators.http import require_POST
 
 from Generator import settings
 
-from .forms import QrGeneratorForm, QRDesignForm
+from .forms import QrGeneratorForm, QRDesignForm, SuperQRcodeUpdateForm, SuperUserCreateForm,SuperUserUpdateForm, SuperQRDesignUpdateForm
 from .models import QRcode, QRDesign
 from .services.qr_generator import generate_qr, generate_qr_svg
 from django.shortcuts import get_object_or_404
@@ -23,6 +23,18 @@ from django.contrib.auth.tokens import default_token_generator
 from django.core.mail import send_mail
 from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
+from django.core.paginator import Paginator
+from django.db.models import Q
+from django.contrib.gis.geoip2 import GeoIP2
+
+
+
+def home(request):
+    if request.user.is_authenticated:
+        return redirect('home')
+
+    return render(request, 'GenerateQr/home.html')
+
 
 
 @login_required
@@ -108,6 +120,27 @@ def qr_generator(request):
         }
     )
     
+def home(request):
+    if request.user.is_authenticated:
+        return redirect('Qr_generator')
+
+    preview_content = 'https://example.com'
+
+    image_buffer = generate_qr(preview_content)
+
+    qr_preview = base64.b64encode(
+        image_buffer.getvalue()
+    ).decode('ascii')
+
+    return render(
+        request,
+        'GenerateQr/home.html',
+        {
+            'qr_preview': qr_preview,
+        }
+    )
+
+
 
 @login_required
 def qr_history(request):
@@ -271,13 +304,32 @@ def download_qr_svg(request, pk):
     )
 
     return response
-
+@login_not_required
 def qr_redirect(request, short_code):
     qr_code = get_object_or_404(
         QRcode,
         short_code=short_code,
         qr_mode=QRcode.QRMode.DYNAMIC,
         is_active=True
+    )
+
+    user_agent = request.META.get('HTTP_USER_AGENT', '')
+    ip_address = get_scanner_ip(request)
+    country = ''
+
+    if ip_address:
+        try:
+            geo = GeoIP2()
+            country = geo.country_name(ip_address) or ''
+        except Exception:
+            country = ''
+
+    QRScan.objects.create(
+        qr_code=qr_code,
+        ip_address=ip_address,
+        device_type=get_device_type(user_agent),
+        browser=get_browser(user_agent),
+        country=country,
     )
 
     return redirect(qr_code.destination_url)
@@ -338,6 +390,7 @@ def get_browser(user_agent):
     return 'Unknown'
 
 
+@login_required
 def qr_redirect(request, short_code):
     qr_code = get_object_or_404(
         QRcode,
@@ -348,12 +401,24 @@ def qr_redirect(request, short_code):
 
     user_agent = request.META.get('HTTP_USER_AGENT', '')
 
+    # Detect scanner country from IP address
+    ip_address = get_scanner_ip(request)
+    country = ''
+
+    if ip_address:
+        try:
+            geo = GeoIP2()
+            country = geo.country_name(ip_address) or ''
+        except Exception:
+            country = ''
+
+    # Save scan information
     QRScan.objects.create(
         qr_code=qr_code,
-        ip_address=get_scanner_ip(request),
+        ip_address=ip_address,
         device_type=get_device_type(user_agent),
         browser=get_browser(user_agent),
-        country='',  # Country lookup will be added separately.
+        country=country,
     )
 
     return redirect(qr_code.destination_url)
@@ -414,7 +479,7 @@ def qr_analytics(request):
 
 
 from django.contrib.auth.password_validation import validate_password
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 
 
 def register(request):
@@ -697,3 +762,368 @@ def resend_verification(request):
     )
 
     return redirect('login')
+
+
+
+@login_required
+def super_dashboard(request):
+    if not request.user.is_superuser:
+        raise PermissionDenied
+
+    User = get_user_model()
+
+    context = {
+        'total_users': User.objects.count(),
+        'total_qr_codes': QRcode.objects.count(),
+        'total_designs': QRDesign.objects.count(),
+        'total_scans': QRScan.objects.count(),
+    }
+
+    return render(
+        request,
+        'GenerateQr/super_dashboard.html',
+        context
+    )
+
+
+
+@login_required
+def super_users(request):
+    if not request.user.is_superuser:
+        raise PermissionDenied
+
+    User = get_user_model()
+
+    search_query = request.GET.get('q', '').strip()
+
+    users = User.objects.all().order_by('-date_joined')
+
+    if search_query:
+        users = users.filter(
+            Q(username__icontains=search_query) |
+            Q(email__icontains=search_query) |
+            Q(first_name__icontains=search_query) |
+            Q(last_name__icontains=search_query)
+        )
+
+    paginator = Paginator(users, 10)
+    page_number = request.GET.get('page')
+    page_obj = paginator.get_page(page_number)
+
+    return render(
+        request,
+        'GenerateQr/super_users.html',
+        {
+            'page_obj': page_obj,
+            'search_query': search_query,
+        }
+    )
+
+
+@login_required
+def super_user_create(request):
+    if not request.user.is_superuser:
+        raise PermissionDenied
+
+    form = SuperUserCreateForm(request.POST or None)
+
+    if request.method == 'POST' and form.is_valid():
+        form.save()
+
+        messages.success(request, 'User created successfully.')
+        return redirect('super_users')
+
+    return render(
+        request,
+        'GenerateQr/super_user_form.html',
+        {'form': form, 'page_title': 'Create User'}
+    )
+
+
+
+@login_required
+def super_user_edit(request, pk):
+    if not request.user.is_superuser:
+        raise PermissionDenied
+
+    User = get_user_model()
+    account = get_object_or_404(User, pk=pk)
+
+    form = SuperUserUpdateForm(
+        request.POST or None,
+        instance=account
+    )
+
+    if request.method == 'POST' and form.is_valid():
+        form.save()
+
+        messages.success(request, 'User updated successfully.')
+        return redirect('super_users')
+
+    return render(
+        request,
+        'GenerateQr/super_user_form.html',
+        {
+            'form': form,
+            'page_title': 'Edit User',
+            'account': account,
+        }
+    )
+
+
+
+@login_required
+def super_user_delete(request, pk):
+    if not request.user.is_superuser:
+        raise PermissionDenied
+
+    User = get_user_model()
+    account = get_object_or_404(User, pk=pk)
+
+    # Prevent deleting the currently logged-in superuser.
+    if account.pk == request.user.pk:
+        messages.error(request, 'You cannot delete your own account here.')
+        return redirect('super_users')
+
+    if request.method == 'POST':
+        account.delete()
+        messages.success(request, 'User deleted successfully.')
+        return redirect('super_users')
+
+    return render(
+        request,
+        'GenerateQr/super_user_confirm_delete.html',
+        {'account': account}
+    )
+
+
+
+@login_required
+def super_qr_codes(request):
+    if not request.user.is_superuser:
+        raise PermissionDenied
+
+    search_query = request.GET.get('q', '').strip()
+
+    qr_codes = QRcode.objects.select_related('user').all()
+
+    if search_query:
+        qr_codes = qr_codes.filter(
+            Q(name__icontains=search_query) |
+            Q(content__icontains=search_query) |
+            Q(user__username__icontains=search_query) |
+            Q(short_code__icontains=search_query)
+        )
+
+    paginator = Paginator(qr_codes, 10)
+    page_obj = paginator.get_page(request.GET.get('page'))
+
+    return render(
+        request,
+        'GenerateQr/super_qr_codes.html',
+        {
+            'page_obj': page_obj,
+            'search_query': search_query,
+        }
+    )
+
+
+@login_required
+def super_qr_edit(request, pk):
+    if not request.user.is_superuser:
+        raise PermissionDenied
+
+    qr = get_object_or_404(QRcode, pk=pk)
+
+    form = SuperQRcodeUpdateForm(
+        request.POST or None,
+        instance=qr
+    )
+
+    if request.method == 'POST' and form.is_valid():
+        form.save()
+        messages.success(request, 'QR Code updated successfully.')
+        return redirect('super_qr_codes')
+
+    return render(
+        request,
+        'GenerateQr/super_qr_form.html',
+        {
+            'form': form,
+            'qr': qr,
+            'page_title': 'Edit QR Code',
+        }
+    )
+
+@login_required
+def super_qr_delete(request, pk):
+    if not request.user.is_superuser:
+        raise PermissionDenied
+
+    qr = get_object_or_404(QRcode, pk=pk)
+
+    if request.method == 'POST':
+        qr.delete()
+        messages.success(
+            request,
+            'QR Code and its related records deleted successfully.'
+        )
+        return redirect('super_qr_codes')
+
+    return render(
+        request,
+        'GenerateQr/super_qr_confirm_delete.html',
+        {'qr': qr}
+    )
+
+
+@login_required
+def super_qr_designs(request):
+    if not request.user.is_superuser:
+        raise PermissionDenied
+
+    search_query = request.GET.get('q', '').strip()
+
+    designs = QRDesign.objects.select_related('qr_code', 'qr_code__user').all()
+
+    if search_query:
+        designs = designs.filter(
+            Q(qr_code__name__icontains=search_query) |
+            Q(qr_code__user__username__icontains=search_query) |
+            Q(foreground__icontains=search_query) |
+            Q(background__icontains=search_query) |
+            Q(module_style__icontains=search_query) |
+            Q(eye_style__icontains=search_query)
+        )
+
+    paginator = Paginator(designs, 10)
+    page_obj = paginator.get_page(request.GET.get('page'))
+
+    return render(
+        request,
+        'GenerateQr/super_qr_designs.html',
+        {
+            'page_obj': page_obj,
+            'search_query': search_query,
+        }
+    )
+
+@login_required
+def super_qr_design_edit(request, pk):
+    if not request.user.is_superuser:
+        raise PermissionDenied
+
+    design = get_object_or_404(QRDesign, pk=pk)
+
+    form = SuperQRDesignUpdateForm(
+        request.POST or None,
+        request.FILES or None,
+        instance=design
+    )
+
+    if request.method == 'POST' and form.is_valid():
+        form.save()
+        messages.success(request, 'QR Design updated successfully.')
+        return redirect('super_qr_designs')
+
+    return render(
+        request,
+        'GenerateQr/super_qr_design_form.html',
+        {
+            'form': form,
+            'design': design,
+            'page_title': 'Edit QR Design',
+        }
+    )
+
+@login_required
+def super_qr_design_delete(request, pk):
+    if not request.user.is_superuser:
+        raise PermissionDenied
+
+    design = get_object_or_404(QRDesign, pk=pk)
+
+    if request.method == 'POST':
+        design.delete()
+        messages.success(request, 'QR Design deleted successfully.')
+        return redirect('super_qr_designs')
+
+    return render(
+        request,
+        'GenerateQr/super_qr_design_confirm_delete.html',
+        {'design': design}
+    )
+
+
+@login_required
+def super_qr_scans(request):
+    if not request.user.is_superuser:
+        raise PermissionDenied
+
+    search_query = request.GET.get('q', '').strip()
+
+    scans = QRScan.objects.select_related(
+        'qr_code',
+        'qr_code__user'
+    ).all()
+
+    if search_query:
+        scans = scans.filter(
+            Q(qr_code__name__icontains=search_query) |
+            Q(qr_code__user__username__icontains=search_query) |
+            Q(ip_address__icontains=search_query) |
+            Q(country__icontains=search_query) |
+            Q(device_type__icontains=search_query) |
+            Q(browser__icontains=search_query)
+        )
+
+    paginator = Paginator(scans, 15)
+    page_obj = paginator.get_page(request.GET.get('page'))
+
+    return render(
+        request,
+        'GenerateQr/super_qr_scans.html',
+        {
+            'page_obj': page_obj,
+            'search_query': search_query,
+        }
+    )
+
+
+@login_required
+def super_qr_scan_delete(request, pk):
+    if not request.user.is_superuser:
+        raise PermissionDenied
+
+    scan = get_object_or_404(QRScan, pk=pk)
+
+    if request.method == 'POST':
+        scan.delete()
+        messages.success(request, 'QR scan record deleted successfully.')
+        return redirect('super_qr_scans')
+
+    return render(
+        request,
+        'GenerateQr/super_qr_scan_confirm_delete.html',
+        {'scan': scan}
+    )
+
+
+
+@login_required
+def super_qr_scan_detail(request, pk):
+    if not request.user.is_superuser:
+        raise PermissionDenied
+
+    scan = get_object_or_404(
+        QRScan.objects.select_related('qr_code', 'qr_code__user'),
+        pk=pk
+    )
+
+    return render(
+        request,
+        'GenerateQr/super_qr_scan_detail.html',
+        {'scan': scan}
+    )
+
+
