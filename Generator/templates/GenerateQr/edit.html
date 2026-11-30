@@ -5,57 +5,72 @@
 
 {% block extra_css %}
 <style>
-    .container {
-        max-width: 700px;
-        margin: auto;
+    .edit-container {
+        max-width: 850px;
+        margin: 30px auto;
         padding: 30px;
-        background: white;
+        background: #ffffff;
         border-radius: 12px;
         box-shadow: 0 5px 20px rgba(0, 0, 0, 0.08);
     }
 
-    h1 {
+    .edit-container h1 {
         text-align: center;
+        color: #172554;
         margin-bottom: 25px;
     }
 
-    h3 {
+    .edit-container h3 {
+        color: #172554;
         margin: 25px 0 15px;
         padding-bottom: 10px;
-        border-bottom: 1px solid #eee;
+        border-bottom: 1px solid #e2e8f0;
     }
 
-    label {
+    .edit-container label {
         display: block;
-        font-weight: bold;
-        margin: 15px 0 8px;
+        font-weight: 600;
+        color: #334155;
+        margin: 12px 0 8px;
     }
 
-    input:not([type="radio"]),
-    textarea,
-    select {
+    .edit-container input:not([type="radio"]):not([type="checkbox"]),
+    .edit-container textarea,
+    .edit-container select {
         width: 100%;
-        padding: 12px;
-        border: 1px solid #ccc;
-        border-radius: 7px;
+        padding: 11px;
+        border: 1px solid #cbd5e1;
+        border-radius: 8px;
         font-size: 15px;
+        margin-top: 5px;
     }
 
-    input[type="color"] {
-        height: 45px;
-        padding: 4px;
+    .edit-container input[type="color"] {
+        height: 55px;
+        cursor: pointer;
     }
 
-    input[type="radio"] {
+    .edit-container input[type="radio"],
+    .edit-container input[type="checkbox"] {
         width: auto;
         margin-right: 8px;
     }
 
-    textarea {
+    .edit-container textarea {
         resize: vertical;
+        min-height: 90px;
     }
 
-    button,
+    .qr-field {
+        display: none;
+        margin-bottom: 20px;
+    }
+
+    #wifi-password-field {
+        display: block;
+    }
+
+    .edit-container button,
     .cancel-link {
         display: inline-block;
         padding: 12px 22px;
@@ -66,13 +81,13 @@
         cursor: pointer;
     }
 
-    button {
+    .edit-container button {
         background: #0040ff;
         color: white;
         margin-top: 20px;
     }
 
-    button:hover {
+    .edit-container button:hover {
         background: #0030cc;
     }
 
@@ -82,18 +97,20 @@
         margin-left: 8px;
     }
 
-    .cancel-link:hover {
-        background: #475569;
-    }
-
     .errors {
         color: #d93025;
         font-size: 14px;
     }
 
+    .edit-container .field-error {
+        color: #dc2626;
+        font-size: 14px;
+    }
+
     @media (max-width: 480px) {
-        .container {
+        .edit-container {
             padding: 20px;
+            margin: 15px;
         }
 
         .cancel-link {
@@ -103,48 +120,241 @@
 </style>
 {% endblock %}
 
-
 {% block content %}
 
-<div class="container">
+<div class="edit-container">
 
     <h1>Edit QR Code</h1>
 
     <form method="POST" enctype="multipart/form-data">
         {% csrf_token %}
 
-        <h3>QR Information</h3>
-
-        {{ form.as_p }}
-
-        {% if form.errors %}
-            <div class="errors">
-                {{ form.errors }}
-            </div>
+        {% if form.non_field_errors %}
+            <div class="errors">{{ form.non_field_errors }}</div>
         {% endif %}
 
+        <h3>QR Information</h3>
+
+        <div>
+            <label for="{{ form.name.id_for_label }}">QR Code Name</label>
+            {{ form.name }}
+            {% for error in form.name.errors %}
+                <p class="field-error">{{ error }}</p>
+            {% endfor %}
+        </div>
+
+        <div>
+            <label for="{{ form.qr_type.id_for_label }}">QR Content Type</label>
+            {{ form.qr_type }}
+            {% for error in form.qr_type.errors %}
+                <p class="field-error">{{ error }}</p>
+            {% endfor %}
+        </div>
+
+        <!-- URL -->
+        <div data-qr-field="URL" class="qr-field">
+            <label for="{{ form.url.id_for_label }}">Website URL</label>
+            {{ form.url }}
+            {{ form.url.errors }}
+        </div>
+
+        <!-- TEXT -->
+        <div data-qr-field="TEXT" class="qr-field">
+            <label for="{{ form.text.id_for_label }}">Your Text</label>
+            {{ form.text }}
+            {{ form.text.errors }}
+        </div>
+
+        <!-- VCARD -->
+        <div data-qr-field="VCARD" class="qr-field">
+            <h3>Contact Information</h3>
+
+            <label>Full Name</label>
+            {{ form.full_name }}
+            {{ form.full_name.errors }}
+
+            <label>Phone Number</label>
+            {{ form.vcard_phone }}
+            {{ form.vcard_phone.errors }}
+
+            <label>Email Address</label>
+            {{ form.email }}
+            {{ form.email.errors }}
+
+            <label>Organization</label>
+            {{ form.organization }}
+            {{ form.organization.errors }}
+
+            <label>Website</label>
+            {{ form.website }}
+            {{ form.website.errors }}
+        </div>
+
+        <!-- WIFI -->
+        <div data-qr-field="WIFI" class="qr-field">
+            <h3>Wi-Fi Information</h3>
+
+            <label>Network Name (SSID)</label>
+            {{ form.wifi_ssid }}
+            {{ form.wifi_ssid.errors }}
+
+            <label>Security Type</label>
+            {{ form.wifi_security }}
+            {{ form.wifi_security.errors }}
+
+            <div id="wifi-password-field">
+                <label>Wi-Fi Password</label>
+                {{ form.wifi_password }}
+                {{ form.wifi_password.errors }}
+            </div>
+
+            <label>
+                {{ form.hidden_ssid }}
+                Hidden network
+            </label>
+        </div>
+
+        <!-- EMAIL -->
+        <div data-qr-field="EMAIL" class="qr-field">
+            <h3>Email Information</h3>
+
+            <label>Recipient Email</label>
+            {{ form.email_recipient }}
+            {{ form.email_recipient.errors }}
+
+            <label>Subject</label>
+            {{ form.email_subject }}
+
+            <label>Message</label>
+            {{ form.email_message }}
+        </div>
+
+        <!-- PHONE -->
+        <div data-qr-field="PHONE" class="qr-field">
+            <label>Phone Number</label>
+            {{ form.phone }}
+            {{ form.phone.errors }}
+        </div>
+
+        <!-- SMS -->
+        <div data-qr-field="SMS" class="qr-field">
+            <h3>SMS Information</h3>
+
+            <label>Phone Number</label>
+            {{ form.sms_phone }}
+            {{ form.sms_phone.errors }}
+
+            <label>Message</label>
+            {{ form.sms_message }}
+        </div>
+
+        <!-- LOCATION -->
+        <div data-qr-field="LOCATION" class="qr-field">
+            <h3>Location Information</h3>
+
+            <label>Latitude</label>
+            {{ form.latitude }}
+            {{ form.latitude.errors }}
+
+            <label>Longitude</label>
+            {{ form.longitude }}
+            {{ form.longitude.errors }}
+        </div>
+
+        <h3>QR Mode</h3>
+
+        {{ form.qr_mode }}
+
+        {% for error in form.qr_mode.errors %}
+            <p class="field-error">{{ error }}</p>
+        {% endfor %}
+
+        <p class="text-sm text-slate-500">
+            Dynamic QR codes currently support website URLs only.
+        </p>
 
         <h3>QR Design</h3>
 
         {{ design_form.as_p }}
 
         {% if design_form.errors %}
-            <div class="errors">
-                {{ design_form.errors }}
-            </div>
+            <div class="errors">{{ design_form.errors }}</div>
         {% endif %}
 
-
-        <button type="submit">
-            Save Changes
-        </button>
+        <button type="submit">Save Changes</button>
 
         <a href="{% url 'Qr_detail' qr_code.pk %}" class="cancel-link">
             Cancel
         </a>
 
     </form>
-
 </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+
+    const qrType = document.getElementById('id_qr_type');
+const qrModeOptions = document.querySelectorAll('input[name="qr_mode"]');
+const fields = document.querySelectorAll('.qr-field');
+
+function updateQrMode() {
+    const selectedMode = document.querySelector(
+        'input[name="qr_mode"]:checked'
+    )?.value;
+
+    const urlOption = qrType.querySelector('option[value="URL"]');
+
+    if (selectedMode === 'DYNAMIC') {
+        qrType.value = 'URL';
+
+        Array.from(qrType.options).forEach(function (option) {
+            option.disabled = option.value !== 'URL';
+        });
+    } else {
+        Array.from(qrType.options).forEach(function (option) {
+            option.disabled = false;
+        });
+    }
+
+    updateForm();
+}
+
+    function updateForm() {
+        if (!qrType) return;
+
+        fields.forEach(function (field) {
+            field.style.display =
+                field.dataset.qrField === qrType.value ? 'block' : 'none';
+        });
+
+        updateWifiPassword();
+    }
+
+    function updateWifiPassword() {
+        const security = document.getElementById('id_wifi_security');
+        const passwordField = document.getElementById('wifi-password-field');
+
+        if (security && passwordField) {
+            passwordField.style.display =
+                security.value === 'nopass' ? 'none' : 'block';
+        }
+    }
+
+    if (qrType) {
+        qrType.addEventListener('change', updateForm);
+        qrModeOptions.forEach(function (option) {
+    option.addEventListener('change', updateQrMode);
+});
+    }
+
+    const wifiSecurity = document.getElementById('id_wifi_security');
+
+    if (wifiSecurity) {
+        wifiSecurity.addEventListener('change', updateWifiPassword);
+    }
+
+    updateQrMode();
+});
+</script>
 
 {% endblock %}

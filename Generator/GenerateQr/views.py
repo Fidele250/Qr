@@ -1,41 +1,74 @@
 
 import base64
-import uuid
-from django.db.models import Count
-from django.urls import reverse
 import ipaddress
-from django.utils import timezone
+import re
+import uuid
 
-from django.shortcuts import render,redirect
-from django.contrib.auth.decorators import login_required,login_not_required
+import geoip2.database
+
+from urllib.parse import parse_qs, urlsplit
+
+from django.conf import settings
+from django.contrib import messages
+from django.contrib.auth import (
+    authenticate,
+    get_user_model,
+    login,
+    logout,
+)
+from django.contrib.auth.decorators import login_required, login_not_required
+from django.contrib.auth.password_validation import validate_password
+from django.contrib.auth.tokens import default_token_generator
+from django.core.cache import cache
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.mail import send_mail
+from django.core.paginator import Paginator
+from django.db.models import Count, Q
+from django.http import HttpResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils import timezone
+from django.utils.encoding import force_bytes, force_str
+from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from django.views.decorators.http import require_POST
 
-from Generator import settings
-
-from .forms import QrGeneratorForm, QRDesignForm, SuperQRcodeUpdateForm, SuperUserCreateForm,SuperUserUpdateForm, SuperQRDesignUpdateForm
-from .models import QRcode, QRDesign
+from .forms import (
+    QrGeneratorForm,
+    QRDesignForm,
+    SuperQRcodeUpdateForm,
+    SuperUserCreateForm,
+    SuperUserUpdateForm,
+    SuperQRDesignUpdateForm,
+)
+from .models import QRcode, QRDesign, QRScan
 from .services.qr_generator import generate_qr, generate_qr_svg
-from django.shortcuts import get_object_or_404
-from django.http import HttpResponse
-from django.contrib.auth import get_user_model, login,logout,authenticate
-from django.contrib import messages
-from django.contrib.auth.tokens import default_token_generator
-from django.core.mail import send_mail
-from django.utils.encoding import force_bytes, force_str
-from django.utils.http import urlsafe_base64_encode, urlsafe_base64_decode
-from django.core.paginator import Paginator
-from django.db.models import Q
-from django.contrib.gis.geoip2 import GeoIP2
 
 
+# ---------------------------------------------------------
+# HOME
+# ---------------------------------------------------------
 
 def home(request):
     if request.user.is_authenticated:
-        return redirect('home')
+        return redirect('Qr_generator')
 
-    return render(request, 'GenerateQr/home.html')
+    preview_content = 'https://example.com'
+    image_buffer = generate_qr(preview_content)
+
+    qr_preview = base64.b64encode(
+        image_buffer.getvalue()
+    ).decode('ascii')
+
+    return render(
+        request,
+        'GenerateQr/home.html',
+        {'qr_preview': qr_preview}
+    )
 
 
+# ---------------------------------------------------------
+# QR GENERATOR
+# ---------------------------------------------------------
 
 @login_required
 def qr_generator(request):
@@ -53,12 +86,18 @@ def qr_generator(request):
         if form.is_valid() and design_form.is_valid():
 
             content = form.cleaned_data['content']
+            qr_type = form.cleaned_data['qr_type']
             qr_mode = form.cleaned_data['qr_mode']
-            name = form.cleaned_data['name'] or content[:200]
 
-            
+            name = (
+                form.cleaned_data.get('name') or content[:200]
+            )
+
+            short_code = None
+            destination_url = ''
+
             if qr_mode == QRcode.QRMode.DYNAMIC:
-                qr_type = QRcode.QRType.URL
+
                 short_code = uuid.uuid4().hex[:10]
 
                 qr_payload = request.build_absolute_uri(
@@ -71,27 +110,19 @@ def qr_generator(request):
                 saved_qr = QRcode.objects.create(
                     user=request.user,
                     name=name,
-                    qr_type=qr_type,
-                    qr_mode=qr_mode,
+                    qr_type=QRcode.QRType.URL,
+                    qr_mode=QRcode.QRMode.DYNAMIC,
                     content=qr_payload,
                     destination_url=content,
                     short_code=short_code,
                 )
 
-
             else:
-                if content.lower().startswith(
-                    ('http://', 'https://')
-                ):
-                    qr_type = QRcode.QRType.URL
-                else:
-                    qr_type = QRcode.QRType.TEXT
-
                 saved_qr = QRcode.objects.create(
                     user=request.user,
                     name=name,
                     qr_type=qr_type,
-                    qr_mode=qr_mode,
+                    qr_mode=QRcode.QRMode.STATIC,
                     content=content,
                 )
 
@@ -107,7 +138,6 @@ def qr_generator(request):
             qr_image = base64.b64encode(
                 image_buffer.getvalue()
             ).decode('ascii')
-    
 
     return render(
         request,
@@ -119,28 +149,140 @@ def qr_generator(request):
             'saved_qr': saved_qr,
         }
     )
-    
-def home(request):
-    if request.user.is_authenticated:
-        return redirect('Qr_generator')
 
-    preview_content = 'https://example.com'
 
-    image_buffer = generate_qr(preview_content)
+# ---------------------------------------------------------
+# QR EDIT HELPERS
+# ---------------------------------------------------------
 
-    qr_preview = base64.b64encode(
-        image_buffer.getvalue()
-    ).decode('ascii')
-
-    return render(
-        request,
-        'GenerateQr/home.html',
-        {
-            'qr_preview': qr_preview,
-        }
+def _unescape_qr_value(value):
+    """Restore escaped values used in generated QR payloads."""
+    return (
+        value.replace('\\n', '\n')
+        .replace('\\;', ';')
+        .replace('\\,', ',')
+        .replace('\\:', ':')
+        .replace('\\"', '"')
+        .replace('\\\\', '\\')
     )
 
 
+def _parse_vcard(content):
+    data = {}
+
+    for line in content.splitlines():
+        if ':' not in line:
+            continue
+
+        key, value = line.split(':', 1)
+        key = key.split(';', 1)[0].upper()
+
+        if key in ('FN', 'ORG', 'TEL', 'EMAIL', 'URL'):
+            data[key] = _unescape_qr_value(value)
+
+    return {
+        'full_name': data.get('FN', ''),
+        'organization': data.get('ORG', ''),
+        'vcard_phone': data.get('TEL', ''),
+        'email': data.get('EMAIL', ''),
+        'website': data.get('URL', ''),
+    }
+
+
+def _parse_wifi(content):
+    data = {}
+
+    parts = re.split(r'(?<!\\);', content)
+
+    for part in parts:
+        if ':' not in part:
+            continue
+
+        key, value = part.split(':', 1)
+        data[key] = _unescape_qr_value(value)
+
+    security = data.get('T', 'WPA')
+
+    if security not in ('WPA', 'WEP', 'nopass'):
+        security = 'WPA'
+
+    return {
+        'wifi_ssid': data.get('S', ''),
+        'wifi_password': data.get('P', ''),
+        'wifi_security': security,
+        'hidden_ssid': data.get('H', '').lower() == 'true',
+    }
+
+
+def _get_qr_initial_data(qr_code):
+    """
+    Reconstruct the creation form's fields from an existing QR record.
+    """
+
+    initial = {
+        'name': qr_code.name,
+        'qr_type': qr_code.qr_type,
+        'qr_mode': qr_code.qr_mode,
+    }
+
+    # Dynamic QR codes store the destination separately.
+    if qr_code.qr_mode == QRcode.QRMode.DYNAMIC:
+        initial['qr_type'] = QRcode.QRType.URL
+        initial['url'] = qr_code.destination_url
+        return initial
+
+    content = qr_code.content
+
+    if qr_code.qr_type == QRcode.QRType.URL:
+        initial['url'] = content
+
+    elif qr_code.qr_type == QRcode.QRType.TEXT:
+        initial['text'] = content
+
+    elif qr_code.qr_type == QRcode.QRType.VCARD:
+        initial.update(_parse_vcard(content))
+
+    elif qr_code.qr_type == QRcode.QRType.WIFI:
+        initial.update(_parse_wifi(content))
+
+    elif qr_code.qr_type == QRcode.QRType.EMAIL:
+        parsed = urlsplit(content)
+        params = parse_qs(parsed.query)
+
+        initial['email_recipient'] = parsed.path
+        initial['email_subject'] = params.get('subject', [''])[0]
+        initial['email_message'] = params.get('body', [''])[0]
+
+    elif qr_code.qr_type == QRcode.QRType.PHONE:
+        initial['phone'] = content.removeprefix('tel:')
+
+    elif qr_code.qr_type == QRcode.QRType.SMS:
+        sms_content = content.removeprefix('SMSTO:')
+
+        if ':' in sms_content:
+            phone, message = sms_content.split(':', 1)
+        else:
+            phone, message = sms_content, ''
+
+        initial['sms_phone'] = phone
+        initial['sms_message'] = message
+
+    elif qr_code.qr_type == QRcode.QRType.LOCATION:
+        coordinates = content.removeprefix('geo:').split(',', 1)
+
+        if len(coordinates) == 2:
+            try:
+                initial['latitude'] = float(coordinates[0])
+                initial['longitude'] = float(coordinates[1])
+            except ValueError:
+                pass
+
+    return initial
+
+
+# ---------------------------------------------------------
+# QR HISTORY
+# ---------------------------------------------------------
 
 @login_required
 def qr_history(request):
@@ -154,6 +296,10 @@ def qr_history(request):
         {'qr_codes': qr_codes}
     )
 
+
+# ---------------------------------------------------------
+# QR DETAIL
+# ---------------------------------------------------------
 
 @login_required
 def qr_detail(request, pk):
@@ -184,6 +330,10 @@ def qr_detail(request, pk):
     )
 
 
+# ---------------------------------------------------------
+# QR DELETE
+# ---------------------------------------------------------
+
 @login_required
 def qr_delete(request, pk):
     qr_code = get_object_or_404(
@@ -194,6 +344,7 @@ def qr_delete(request, pk):
 
     if request.method == 'POST':
         qr_code.delete()
+        messages.success(request, 'QR code deleted successfully.')
         return redirect('Qr_history')
 
     return render(
@@ -203,8 +354,13 @@ def qr_delete(request, pk):
     )
 
 
+# ---------------------------------------------------------
+# QR EDIT
+# ---------------------------------------------------------
+
 @login_required
 def qr_edit(request, pk):
+    print("EDIT VIEW OPENED:", pk)
     qr_code = get_object_or_404(
         QRcode,
         pk=pk,
@@ -214,6 +370,7 @@ def qr_edit(request, pk):
     design = getattr(qr_code, 'design', None)
 
     if request.method == 'POST':
+
         form = QrGeneratorForm(request.POST)
 
         design_form = QRDesignForm(
@@ -223,15 +380,40 @@ def qr_edit(request, pk):
         )
 
         if form.is_valid() and design_form.is_valid():
-            content = form.cleaned_data['content'].strip()
 
-            qr_code.content = content
-            qr_code.name = content[:200]
+            content = form.cleaned_data['content']
+            qr_type = form.cleaned_data['qr_type']
+            qr_mode = form.cleaned_data['qr_mode']
 
-            if content.lower().startswith(('http://', 'https://')):
+            qr_code.name = (
+                form.cleaned_data.get('name') or content[:200]
+            )
+
+            qr_code.qr_mode = qr_mode
+
+            if qr_mode == QRcode.QRMode.DYNAMIC:
+
+                # Keep the existing short code when editing.
+                if not qr_code.short_code:
+                    qr_code.short_code = uuid.uuid4().hex[:10]
+
+                    qr_code.content = request.build_absolute_uri(
+                        reverse(
+                            'qr_redirect',
+                            kwargs={
+                                'short_code': qr_code.short_code
+                            }
+                        )
+                    )
+
                 qr_code.qr_type = QRcode.QRType.URL
+                qr_code.destination_url = content
+
             else:
-                qr_code.qr_type = QRcode.QRType.TEXT
+                qr_code.qr_type = qr_type
+                qr_code.content = content
+                qr_code.short_code = None
+                qr_code.destination_url = ''
 
             qr_code.save()
 
@@ -239,14 +421,24 @@ def qr_edit(request, pk):
             updated_design.qr_code = qr_code
             updated_design.save()
 
-            return redirect('Qr_detail', pk=qr_code.pk)
+            messages.success(
+                request,
+                'QR code updated successfully.'
+            )
+
+            return redirect(
+                'Qr_detail',
+                pk=qr_code.pk
+            )
 
     else:
-        form = QrGeneratorForm(initial={
-            'content': qr_code.content
-        })
+        initial_data = _get_qr_initial_data(qr_code)
 
-        design_form = QRDesignForm(instance=design)
+        form = QrGeneratorForm(initial=initial_data)
+
+        design_form = QRDesignForm(
+            instance=design
+        )
 
     return render(
         request,
@@ -259,6 +451,9 @@ def qr_edit(request, pk):
     )
 
 
+# ---------------------------------------------------------
+# DOWNLOAD QR PNG
+# ---------------------------------------------------------
 
 @login_required
 def download_qr_png(request, pk):
@@ -283,6 +478,10 @@ def download_qr_png(request, pk):
     return response
 
 
+# ---------------------------------------------------------
+# DOWNLOAD QR SVG
+# ---------------------------------------------------------
+
 @login_required
 def download_qr_svg(request, pk):
     qr_code = get_object_or_404(
@@ -304,48 +503,18 @@ def download_qr_svg(request, pk):
     )
 
     return response
-@login_not_required
-def qr_redirect(request, short_code):
-    qr_code = get_object_or_404(
-        QRcode,
-        short_code=short_code,
-        qr_mode=QRcode.QRMode.DYNAMIC,
-        is_active=True
-    )
-
-    user_agent = request.META.get('HTTP_USER_AGENT', '')
-    ip_address = get_scanner_ip(request)
-    country = ''
-
-    if ip_address:
-        try:
-            geo = GeoIP2()
-            country = geo.country_name(ip_address) or ''
-        except Exception:
-            country = ''
-
-    QRScan.objects.create(
-        qr_code=qr_code,
-        ip_address=ip_address,
-        device_type=get_device_type(user_agent),
-        browser=get_browser(user_agent),
-        country=country,
-    )
-
-    return redirect(qr_code.destination_url)
 
 
-
-import ipaddress
-
-from .models import QRcode, QRScan
-
+# ---------------------------------------------------------
+# SCAN TRACKING HELPERS
+# ---------------------------------------------------------
 
 def get_scanner_ip(request):
     """
     Get the direct connection IP.
-    Do not trust forwarded headers unless your proxy is configured.
+    Forwarded headers are intentionally not trusted here.
     """
+
     ip = request.META.get('REMOTE_ADDR')
 
     if not ip:
@@ -390,8 +559,40 @@ def get_browser(user_agent):
     return 'Unknown'
 
 
-@login_required
+def get_country_from_ip(ip_address):
+    """
+    Look up a country using the installed GeoIP2 package
+    and the local GeoLite2-Country database.
+    """
+
+    if not ip_address:
+        return ''
+
+    try:
+        parsed_ip = ipaddress.ip_address(ip_address)
+
+        if not parsed_ip.is_global:
+            return ''
+
+        database_path = (
+            settings.GEOIP_PATH / 'GeoLite2-Country.mmdb'
+        )
+
+        with geoip2.database.Reader(str(database_path)) as reader:
+            response = reader.country(ip_address)
+            return response.country.name or ''
+
+    except Exception:
+        return ''
+
+
+# ---------------------------------------------------------
+# PUBLIC DYNAMIC QR REDIRECT
+# ---------------------------------------------------------
+
+@login_not_required
 def qr_redirect(request, short_code):
+
     qr_code = get_object_or_404(
         QRcode,
         short_code=short_code,
@@ -399,20 +600,14 @@ def qr_redirect(request, short_code):
         is_active=True
     )
 
-    user_agent = request.META.get('HTTP_USER_AGENT', '')
+    user_agent = request.META.get(
+        'HTTP_USER_AGENT',
+        ''
+    )
 
-    # Detect scanner country from IP address
     ip_address = get_scanner_ip(request)
-    country = ''
+    country = get_country_from_ip(ip_address)
 
-    if ip_address:
-        try:
-            geo = GeoIP2()
-            country = geo.country_name(ip_address) or ''
-        except Exception:
-            country = ''
-
-    # Save scan information
     QRScan.objects.create(
         qr_code=qr_code,
         ip_address=ip_address,
@@ -424,11 +619,16 @@ def qr_redirect(request, short_code):
     return redirect(qr_code.destination_url)
 
 
-
+# ---------------------------------------------------------
+# QR ANALYTICS
+# ---------------------------------------------------------
 
 @login_required
 def qr_analytics(request):
-    user_qrs = QRcode.objects.filter(user=request.user)
+
+    user_qrs = QRcode.objects.filter(
+        user=request.user
+    )
 
     scans = QRScan.objects.filter(
         qr_code__user=request.user
@@ -476,38 +676,66 @@ def qr_analytics(request):
     )
 
 
-
-
-from django.contrib.auth.password_validation import validate_password
-from django.core.exceptions import PermissionDenied, ValidationError
-
+# ---------------------------------------------------------
+# REGISTRATION
+# ---------------------------------------------------------
 
 def register(request):
+
     if request.user.is_authenticated:
         return redirect('Qr_generator')
 
     if request.method == 'POST':
-        username = request.POST.get('username', '').strip()
-        email = request.POST.get('email', '').strip()
+
+        username = request.POST.get(
+            'username', ''
+        ).strip()
+
+        email = request.POST.get(
+            'email', ''
+        ).strip()
+
         password = request.POST.get('password', '')
-        confirm_password = request.POST.get('confirm_password', '')
+        confirm_password = request.POST.get(
+            'confirm_password', ''
+        )
 
         User = get_user_model()
 
         if not email or not username or not password:
-            messages.error(request, 'All fields should be filled.')
+            messages.error(
+                request,
+                'All fields should be filled.'
+            )
 
         elif password != confirm_password:
-            messages.error(request, 'Passwords did not match.')
+            messages.error(
+                request,
+                'Passwords did not match.'
+            )
 
-        elif User.objects.filter(username__iexact=username).exists():
-            messages.error(request, 'Username already exists.')
+        elif User.objects.filter(
+            username__iexact=username
+        ).exists():
+            messages.error(
+                request,
+                'Username already exists.'
+            )
 
-        elif User.objects.filter(email__iexact=email).exists():
-            messages.error(request, 'Email already registered.')
+        elif User.objects.filter(
+            email__iexact=email
+        ).exists():
+            messages.error(
+                request,
+                'Email already registered.'
+            )
 
         else:
-            user = User(username=username, email=email)
+
+            user = User(
+                username=username,
+                email=email
+            )
 
             try:
                 validate_password(password, user=user)
@@ -519,7 +747,10 @@ def register(request):
                     is_active=False
                 )
 
-                uid = urlsafe_base64_encode(force_bytes(user.pk))
+                uid = urlsafe_base64_encode(
+                    force_bytes(user.pk)
+                )
+
                 token = default_token_generator.make_token(user)
 
                 verification_url = request.build_absolute_uri(
@@ -554,22 +785,39 @@ def register(request):
                 for message in error.messages:
                     messages.error(request, message)
 
-    return render(request, 'GenerateQr/register.html')
+    return render(
+        request,
+        'GenerateQr/register.html'
+    )
 
 
-
+# ---------------------------------------------------------
+# EMAIL VERIFICATION
+# ---------------------------------------------------------
 
 def verify_email(request, uidb64, token):
+
     User = get_user_model()
 
     try:
-        uid = force_str(urlsafe_base64_decode(uidb64))
+        uid = force_str(
+            urlsafe_base64_decode(uidb64)
+        )
+
         user = User.objects.get(pk=uid)
 
-    except (TypeError, ValueError, OverflowError, User.DoesNotExist):
+    except (
+        TypeError,
+        ValueError,
+        OverflowError,
+        User.DoesNotExist
+    ):
         user = None
 
-    if user is not None and default_token_generator.check_token(user, token):
+    if user is not None and default_token_generator.check_token(
+        user,
+        token
+    ):
 
         user.is_active = True
         user.save(update_fields=['is_active'])
@@ -589,132 +837,16 @@ def verify_email(request, uidb64, token):
     return redirect('register')
 
 
-def resend_verification(request):
-    if request.method == 'POST':
-        email = request.POST.get('email', '').strip()
-
-        User = get_user_model()
-
-        user = User.objects.filter(
-            email__iexact=email,
-            is_active=False
-        ).first()
-
-        if user:
-            uid = urlsafe_base64_encode(force_bytes(user.pk))
-            token = default_token_generator.make_token(user)
-
-            verification_url = request.build_absolute_uri(
-                reverse(
-                    'verify_email',
-                    kwargs={
-                        'uidb64': uid,
-                        'token': token,
-                    }
-                )
-            )
-
-            send_mail(
-                'Verify your QR Generator account',
-                f'Hello {user.username},\n\n'
-                f'Please verify your email using this link:\n'
-                f'{verification_url}',
-                settings.DEFAULT_FROM_EMAIL,
-                [user.email],
-                fail_silently=False,
-            )
-
-        messages.success(
-            request,
-            'If an unverified account exists with that email, '
-            'a verification link has been sent.'
-        )
-
-        return redirect('login')
-
-    return redirect('login')
-
-
-
-def user_login(request):
-    if request.user.is_authenticated:
-        return redirect('Qr_generator')
-
-    if request.method == 'POST':
-        username_or_email = request.POST.get(
-            'username', ''
-        ).strip()
-
-        password = request.POST.get('password', '')
-
-        cache_key = f'login_attempts_{username_or_email.lower()}'
-        attempts = cache.get(cache_key, 0)
-
-        # Block login after 5 failed attempts
-        if attempts >= 5:
-            messages.error(
-                request,
-                'Too many failed login attempts. Please wait 5 minutes.'
-            )
-            return render(request, 'GenerateQr/login.html')
-
-        User = get_user_model()
-
-        user = authenticate(
-            request,
-            username=username_or_email,
-            password=password
-        )
-
-        if user is None:
-            try:
-                existing_user = User.objects.get(
-                    email__iexact=username_or_email
-                )
-
-                user = authenticate(
-                    request,
-                    username=existing_user.get_username(),
-                    password=password
-                )
-
-            except User.DoesNotExist:
-                user = None
-
-        if user is not None:
-            cache.delete(cache_key)
-            login(request, user)
-
-            messages.success(request, 'Welcome back!')
-            return redirect('Qr_generator')
-
-        # Record failed attempt
-        attempts += 1
-        cache.set(cache_key, attempts, timeout=300)
-
-        messages.error(
-            request,
-            'Invalid username/email or password.'
-        )
-
-    return render(request, 'GenerateQr/login.html')
-
-
-
-
+# ---------------------------------------------------------
+# RESEND VERIFICATION EMAIL
+# ---------------------------------------------------------
 
 @require_POST
-def user_logout(request):
-    logout(request)
-    messages.success(request,'Logged out')
-    return redirect('login')
-
-
-
-from django.core.cache import cache
-@require_POST
 def resend_verification(request):
-    email = request.POST.get('email', '').strip().lower()
+
+    email = request.POST.get(
+        'email', ''
+    ).strip().lower()
 
     cache_key = f'verification_resend_{email}'
 
@@ -733,13 +865,20 @@ def resend_verification(request):
     ).first()
 
     if user:
-        uid = urlsafe_base64_encode(force_bytes(user.pk))
+
+        uid = urlsafe_base64_encode(
+            force_bytes(user.pk)
+        )
+
         token = default_token_generator.make_token(user)
 
         verification_url = request.build_absolute_uri(
             reverse(
                 'verify_email',
-                kwargs={'uidb64': uid, 'token': token}
+                kwargs={
+                    'uidb64': uid,
+                    'token': token,
+                }
             )
         )
 
@@ -764,9 +903,119 @@ def resend_verification(request):
     return redirect('login')
 
 
+# ---------------------------------------------------------
+# LOGIN
+# ---------------------------------------------------------
+
+def user_login(request):
+
+    if request.user.is_authenticated:
+        return redirect('Qr_generator')
+
+    if request.method == 'POST':
+
+        username_or_email = request.POST.get(
+            'username', ''
+        ).strip()
+
+        password = request.POST.get('password', '')
+
+        cache_key = (
+            f'login_attempts_{username_or_email.lower()}'
+        )
+
+        attempts = cache.get(cache_key, 0)
+
+        if attempts >= 5:
+            messages.error(
+                request,
+                'Too many failed login attempts. Please wait 5 minutes.'
+            )
+
+            return render(
+                request,
+                'GenerateQr/login.html'
+            )
+
+        User = get_user_model()
+
+        user = authenticate(
+            request,
+            username=username_or_email,
+            password=password
+        )
+
+        if user is None:
+
+            try:
+                existing_user = User.objects.get(
+                    email__iexact=username_or_email
+                )
+
+                user = authenticate(
+                    request,
+                    username=existing_user.get_username(),
+                    password=password
+                )
+
+            except User.DoesNotExist:
+                user = None
+
+        if user is not None:
+
+            cache.delete(cache_key)
+            login(request, user)
+
+            messages.success(
+                request,
+                'Welcome back!'
+            )
+
+            return redirect('Qr_generator')
+
+        attempts += 1
+
+        cache.set(
+            cache_key,
+            attempts,
+            timeout=300
+        )
+
+        messages.error(
+            request,
+            'Invalid username/email or password.'
+        )
+
+    return render(
+        request,
+        'GenerateQr/login.html'
+    )
+
+
+# ---------------------------------------------------------
+# LOGOUT
+# ---------------------------------------------------------
+
+@require_POST
+def user_logout(request):
+
+    logout(request)
+
+    messages.success(
+        request,
+        'Logged out'
+    )
+
+    return redirect('login')
+
+
+# ---------------------------------------------------------
+# SUPERUSER DASHBOARD
+# ---------------------------------------------------------
 
 @login_required
 def super_dashboard(request):
+
     if not request.user.is_superuser:
         raise PermissionDenied
 
@@ -786,9 +1035,13 @@ def super_dashboard(request):
     )
 
 
+# ---------------------------------------------------------
+# SUPERUSER MANAGEMENT
+# ---------------------------------------------------------
 
 @login_required
 def super_users(request):
+
     if not request.user.is_superuser:
         raise PermissionDenied
 
@@ -807,8 +1060,10 @@ def super_users(request):
         )
 
     paginator = Paginator(users, 10)
-    page_number = request.GET.get('page')
-    page_obj = paginator.get_page(page_number)
+
+    page_obj = paginator.get_page(
+        request.GET.get('page')
+    )
 
     return render(
         request,
@@ -822,32 +1077,47 @@ def super_users(request):
 
 @login_required
 def super_user_create(request):
+
     if not request.user.is_superuser:
         raise PermissionDenied
 
-    form = SuperUserCreateForm(request.POST or None)
+    form = SuperUserCreateForm(
+        request.POST or None
+    )
 
     if request.method == 'POST' and form.is_valid():
+
         form.save()
 
-        messages.success(request, 'User created successfully.')
+        messages.success(
+            request,
+            'User created successfully.'
+        )
+
         return redirect('super_users')
 
     return render(
         request,
         'GenerateQr/super_user_form.html',
-        {'form': form, 'page_title': 'Create User'}
+        {
+            'form': form,
+            'page_title': 'Create User',
+        }
     )
-
 
 
 @login_required
 def super_user_edit(request, pk):
+
     if not request.user.is_superuser:
         raise PermissionDenied
 
     User = get_user_model()
-    account = get_object_or_404(User, pk=pk)
+
+    account = get_object_or_404(
+        User,
+        pk=pk
+    )
 
     form = SuperUserUpdateForm(
         request.POST or None,
@@ -855,9 +1125,14 @@ def super_user_edit(request, pk):
     )
 
     if request.method == 'POST' and form.is_valid():
+
         form.save()
 
-        messages.success(request, 'User updated successfully.')
+        messages.success(
+            request,
+            'User updated successfully.'
+        )
+
         return redirect('super_users')
 
     return render(
@@ -871,23 +1146,35 @@ def super_user_edit(request, pk):
     )
 
 
-
 @login_required
 def super_user_delete(request, pk):
+
     if not request.user.is_superuser:
         raise PermissionDenied
 
     User = get_user_model()
-    account = get_object_or_404(User, pk=pk)
 
-    # Prevent deleting the currently logged-in superuser.
+    account = get_object_or_404(
+        User,
+        pk=pk
+    )
+
     if account.pk == request.user.pk:
-        messages.error(request, 'You cannot delete your own account here.')
+        messages.error(
+            request,
+            'You cannot delete your own account here.'
+        )
         return redirect('super_users')
 
     if request.method == 'POST':
+
         account.delete()
-        messages.success(request, 'User deleted successfully.')
+
+        messages.success(
+            request,
+            'User deleted successfully.'
+        )
+
         return redirect('super_users')
 
     return render(
@@ -897,15 +1184,21 @@ def super_user_delete(request, pk):
     )
 
 
+# ---------------------------------------------------------
+# SUPERUSER QR CODE MANAGEMENT
+# ---------------------------------------------------------
 
 @login_required
 def super_qr_codes(request):
+
     if not request.user.is_superuser:
         raise PermissionDenied
 
     search_query = request.GET.get('q', '').strip()
 
-    qr_codes = QRcode.objects.select_related('user').all()
+    qr_codes = QRcode.objects.select_related(
+        'user'
+    ).all()
 
     if search_query:
         qr_codes = qr_codes.filter(
@@ -916,7 +1209,10 @@ def super_qr_codes(request):
         )
 
     paginator = Paginator(qr_codes, 10)
-    page_obj = paginator.get_page(request.GET.get('page'))
+
+    page_obj = paginator.get_page(
+        request.GET.get('page')
+    )
 
     return render(
         request,
@@ -930,10 +1226,14 @@ def super_qr_codes(request):
 
 @login_required
 def super_qr_edit(request, pk):
+
     if not request.user.is_superuser:
         raise PermissionDenied
 
-    qr = get_object_or_404(QRcode, pk=pk)
+    qr = get_object_or_404(
+        QRcode,
+        pk=pk
+    )
 
     form = SuperQRcodeUpdateForm(
         request.POST or None,
@@ -941,8 +1241,14 @@ def super_qr_edit(request, pk):
     )
 
     if request.method == 'POST' and form.is_valid():
+
         form.save()
-        messages.success(request, 'QR Code updated successfully.')
+
+        messages.success(
+            request,
+            'QR Code updated successfully.'
+        )
+
         return redirect('super_qr_codes')
 
     return render(
@@ -955,19 +1261,27 @@ def super_qr_edit(request, pk):
         }
     )
 
+
 @login_required
 def super_qr_delete(request, pk):
+
     if not request.user.is_superuser:
         raise PermissionDenied
 
-    qr = get_object_or_404(QRcode, pk=pk)
+    qr = get_object_or_404(
+        QRcode,
+        pk=pk
+    )
 
     if request.method == 'POST':
+
         qr.delete()
+
         messages.success(
             request,
             'QR Code and its related records deleted successfully.'
         )
+
         return redirect('super_qr_codes')
 
     return render(
@@ -977,14 +1291,22 @@ def super_qr_delete(request, pk):
     )
 
 
+# ---------------------------------------------------------
+# SUPERUSER QR DESIGN MANAGEMENT
+# ---------------------------------------------------------
+
 @login_required
 def super_qr_designs(request):
+
     if not request.user.is_superuser:
         raise PermissionDenied
 
     search_query = request.GET.get('q', '').strip()
 
-    designs = QRDesign.objects.select_related('qr_code', 'qr_code__user').all()
+    designs = QRDesign.objects.select_related(
+        'qr_code',
+        'qr_code__user'
+    ).all()
 
     if search_query:
         designs = designs.filter(
@@ -997,7 +1319,10 @@ def super_qr_designs(request):
         )
 
     paginator = Paginator(designs, 10)
-    page_obj = paginator.get_page(request.GET.get('page'))
+
+    page_obj = paginator.get_page(
+        request.GET.get('page')
+    )
 
     return render(
         request,
@@ -1008,12 +1333,17 @@ def super_qr_designs(request):
         }
     )
 
+
 @login_required
 def super_qr_design_edit(request, pk):
+
     if not request.user.is_superuser:
         raise PermissionDenied
 
-    design = get_object_or_404(QRDesign, pk=pk)
+    design = get_object_or_404(
+        QRDesign,
+        pk=pk
+    )
 
     form = SuperQRDesignUpdateForm(
         request.POST or None,
@@ -1022,8 +1352,14 @@ def super_qr_design_edit(request, pk):
     )
 
     if request.method == 'POST' and form.is_valid():
+
         form.save()
-        messages.success(request, 'QR Design updated successfully.')
+
+        messages.success(
+            request,
+            'QR Design updated successfully.'
+        )
+
         return redirect('super_qr_designs')
 
     return render(
@@ -1036,16 +1372,27 @@ def super_qr_design_edit(request, pk):
         }
     )
 
+
 @login_required
 def super_qr_design_delete(request, pk):
+
     if not request.user.is_superuser:
         raise PermissionDenied
 
-    design = get_object_or_404(QRDesign, pk=pk)
+    design = get_object_or_404(
+        QRDesign,
+        pk=pk
+    )
 
     if request.method == 'POST':
+
         design.delete()
-        messages.success(request, 'QR Design deleted successfully.')
+
+        messages.success(
+            request,
+            'QR Design deleted successfully.'
+        )
+
         return redirect('super_qr_designs')
 
     return render(
@@ -1055,8 +1402,13 @@ def super_qr_design_delete(request, pk):
     )
 
 
+# ---------------------------------------------------------
+# SUPERUSER QR SCAN MANAGEMENT
+# ---------------------------------------------------------
+
 @login_required
 def super_qr_scans(request):
+
     if not request.user.is_superuser:
         raise PermissionDenied
 
@@ -1078,7 +1430,10 @@ def super_qr_scans(request):
         )
 
     paginator = Paginator(scans, 15)
-    page_obj = paginator.get_page(request.GET.get('page'))
+
+    page_obj = paginator.get_page(
+        request.GET.get('page')
+    )
 
     return render(
         request,
@@ -1092,14 +1447,24 @@ def super_qr_scans(request):
 
 @login_required
 def super_qr_scan_delete(request, pk):
+
     if not request.user.is_superuser:
         raise PermissionDenied
 
-    scan = get_object_or_404(QRScan, pk=pk)
+    scan = get_object_or_404(
+        QRScan,
+        pk=pk
+    )
 
     if request.method == 'POST':
+
         scan.delete()
-        messages.success(request, 'QR scan record deleted successfully.')
+
+        messages.success(
+            request,
+            'QR scan record deleted successfully.'
+        )
+
         return redirect('super_qr_scans')
 
     return render(
@@ -1109,14 +1474,17 @@ def super_qr_scan_delete(request, pk):
     )
 
 
-
 @login_required
 def super_qr_scan_detail(request, pk):
+
     if not request.user.is_superuser:
         raise PermissionDenied
 
     scan = get_object_or_404(
-        QRScan.objects.select_related('qr_code', 'qr_code__user'),
+        QRScan.objects.select_related(
+            'qr_code',
+            'qr_code__user'
+        ),
         pk=pk
     )
 
@@ -1125,5 +1493,3 @@ def super_qr_scan_detail(request, pk):
         'GenerateQr/super_qr_scan_detail.html',
         {'scan': scan}
     )
-
-
