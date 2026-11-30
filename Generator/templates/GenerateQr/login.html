@@ -1,0 +1,65 @@
+
+{% extends 'base.html' %}
+
+{% block title %}Login{% endblock %}
+
+{% block content %}
+<div class="auth-container">
+    <h2>Welcome Back</h2>
+
+    {% if messages %}
+        {% for message in messages %}
+            <p>{{ message }}</p>
+        {% endfor %}
+    {% endif %}
+
+    <form method="POST">
+        {% csrf_token %}
+
+        <div>
+            <label for="username">Username or Email</label>
+            <input
+                type="text"
+                name="username"
+                id="username"
+                placeholder="Enter username or email"
+                required
+            >
+        </div>
+
+        <div>
+            <label for="password">Password</label>
+            <input
+                type="password"
+                name="password"
+                id="password"
+                placeholder="Enter your password"
+                required
+            >
+        </div>
+
+        <button type="submit">Login</button>
+    </form>
+
+    <p>
+        Don't have an account?
+        <a href="{% url 'register' %}">Create account</a>
+    </p>
+</div>
+<hr>
+
+<h3>Didn't receive a verification email?</h3>
+
+<form method="POST" action="{% url 'resend_verification' %}">
+    {% csrf_token %}
+
+    <input
+        type="email"
+        name="email"
+        placeholder="Enter your registered email"
+        required
+    >
+
+    <button type="submit">Resend verification email</button>
+</form>
+{% endblock %}

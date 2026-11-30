@@ -1,0 +1,208 @@
+
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>{% block title %}QR Generator{% endblock %}</title>
+
+    <link
+        rel="icon"
+        type="image/svg+xml"
+        href="{% static 'images/logo.svg' %}"
+    />
+
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f6f9;
+            color: #1f2937;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        header {
+            background: #ffffff;
+            border-bottom: 1px solid #e5e7eb;
+            padding: 16px 6%;
+        }
+
+        .navbar {
+            max-width: 1200px;
+            margin: auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 20px;
+        }
+
+        .logo {
+            display: inline-flex;
+            align-items: center;
+        }
+
+        .logo img {
+            width: 150px;
+            height: auto;
+            display: block;
+        }
+
+        .nav-links {
+            display: flex;
+            align-items: center;
+            gap: 24px;
+            list-style: none;
+            flex-wrap: wrap;
+        }
+
+        .nav-links a {
+            text-decoration: none;
+            color: #4b5563;
+            font-size: 15px;
+            transition: color 0.2s;
+        }
+
+        .nav-links a:hover {
+            color: #2563eb;
+        }
+
+        .welcome-user {
+            color: #2563eb;
+            font-size: 14px;
+        }
+
+        .logout-form {
+            margin: 0;
+        }
+
+        .logout-btn {
+            background: #2563eb;
+            color: white;
+            border: none;
+            padding: 9px 15px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+
+        .logout-btn:hover {
+            background: #1d4ed8;
+        }
+
+        main {
+            width: 100%;
+            max-width: 1200px;
+            margin: 30px auto;
+            padding: 0 20px;
+            flex: 1;
+        }
+
+        footer {
+            background: #ffffff;
+            border-top: 1px solid #e5e7eb;
+            padding: 20px;
+            text-align: center;
+            color: #6b7280;
+            font-size: 14px;
+        }
+
+        @media (max-width: 600px) {
+            .navbar {
+                flex-direction: column;
+            }
+
+            .nav-links {
+                flex-wrap: wrap;
+                justify-content: center;
+                gap: 16px;
+            }
+
+            main {
+                margin: 20px auto;
+            }
+        }
+    </style>
+
+    {% block extra_css %}{% endblock %}
+</head>
+
+<body>
+
+    <header>
+        <nav class="navbar">
+
+            <a href="{% url 'Qr_generator' %}" class="logo">
+                <img src="{% static 'images/logo.png' %}" alt="QR logo">
+            </a>
+
+            <ul class="nav-links">
+
+                {% if user.is_authenticated %}
+
+                    <li>
+                        <a href="{% url 'Qr_generator' %}">Generate</a>
+                    </li>
+
+                    <li>
+                        <a href="{% url 'Qr_history' %}">My QR Codes</a>
+                    </li>
+
+                    <li>
+                        <a href="{% url 'qr_analytics' %}">Analytics</a>
+                    </li>
+
+                    <li class="welcome-user">
+                        Hello, {{ user.username }}
+                    </li>
+
+                    <li>
+                        <form
+                            method="POST"
+                            action="{% url 'logout' %}"
+                            class="logout-form"
+                        >
+                            {% csrf_token %}
+                            <button type="submit" class="logout-btn">
+                                Logout
+                            </button>
+                        </form>
+                    </li>
+
+                {% else %}
+
+                    <li>
+                        <a href="{% url 'login' %}">Login</a>
+                    </li>
+
+                    <li>
+                        <a href="{% url 'register' %}">Register</a>
+                    </li>
+
+                {% endif %}
+
+            </ul>
+        </nav>
+    </header>
+
+    <main>
+        {% block content %}
+        {% endblock %}
+    </main>
+
+    <footer>
+        <p>&copy; {% now "Y" %} QR Generator. All rights reserved.</p>
+    </footer>
+
+    {% block extra_js %}{% endblock %}
+
+</body>
+</html>

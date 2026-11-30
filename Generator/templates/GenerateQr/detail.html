@@ -1,77 +1,152 @@
 
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>QR Code Details</title>
-    <style>
-        body {
-            font-family: Arial, sans-serif;
-            background: #f4f6f9;
-            padding: 40px 20px;
-            color: #222;
-        }
+{% extends 'base.html' %}
 
+{% block title %}{{ qr_code.name }} | QR Details{% endblock %}
+
+{% block extra_css %}
+<style>
+    .container {
+        max-width: 650px;
+        margin: auto;
+        padding: 30px;
+        background: white;
+        border-radius: 12px;
+        text-align: center;
+        box-shadow: 0 5px 20px rgba(0, 0, 0, 0.08);
+    }
+
+    h1 {
+        margin-bottom: 20px;
+        overflow-wrap: anywhere;
+    }
+
+    .qr-preview {
+        width: 300px;
+        max-width: 100%;
+        margin: 20px auto;
+        display: block;
+    }
+
+    .qr-information {
+        margin: 20px 0;
+        color: #555;
+        line-height: 1.8;
+    }
+
+    .status-active {
+        color: #15803d;
+        font-weight: bold;
+    }
+
+    .status-inactive {
+        color: #dc2626;
+        font-weight: bold;
+    }
+
+    .actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 12px;
+        margin-top: 25px;
+    }
+
+    .actions a {
+        display: inline-block;
+        padding: 12px 20px;
+        background: #0040ff;
+        color: white;
+        text-decoration: none;
+        border-radius: 7px;
+        font-size: 14px;
+    }
+
+    .actions a:hover {
+        background: #0030cc;
+    }
+
+    .back-link {
+        background: #64748b !important;
+    }
+
+    .back-link:hover {
+        background: #475569 !important;
+    }
+
+    @media (max-width: 480px) {
         .container {
-            max-width: 600px;
-            margin: auto;
-            padding: 30px;
-            background: white;
-            border-radius: 12px;
-            text-align: center;
+            padding: 22px;
         }
 
-        img {
-            width: 300px;
-            max-width: 100%;
-            margin: 20px auto;
+        .actions {
+            flex-direction: column;
         }
 
-        a {
-            display: inline-block;
-            padding: 12px 20px;
-            margin: 8px;
-            background: #0040ff;
-            color: white;
-            text-decoration: none;
-            border-radius: 7px;
+        .actions a {
+            width: 100%;
         }
-    </style>
-</head>
-<body>
+    }
+</style>
+{% endblock %}
+
+
+{% block content %}
 
 <div class="container">
 
     <h1>{{ qr_code.name }}</h1>
 
-    <p>Type: {{ qr_code.get_qr_type_display }}</p>
-    <p>Created: {{ qr_code.created_at|date:"d M Y, H:i" }}</p>
+    <div class="qr-information">
+
+        <p>
+            <strong>Type:</strong>
+            {{ qr_code.get_qr_type_display }}
+        </p>
+
+        <p>
+            <strong>Mode:</strong>
+            {{ qr_code.get_qr_mode_display }}
+        </p>
+
+        <p>
+            <strong>Created:</strong>
+            {{ qr_code.created_at|date:"d M Y, H:i" }}
+        </p>
+
+        <p>
+            <strong>Status:</strong>
+
+            {% if qr_code.is_active %}
+                <span class="status-active">Active</span>
+            {% else %}
+                <span class="status-inactive">Inactive</span>
+            {% endif %}
+        </p>
+
+    </div>
 
     <img
+        class="qr-preview"
         src="data:image/png;base64,{{ qr_image }}"
-        alt="QR Code"
+        alt="QR Code for {{ qr_code.name }}"
     >
 
-    <br>
+    <div class="actions">
 
-    <div class="download-buttons">
+        <a href="{% url 'download_qr_png' qr_code.pk %}">
+            Download PNG
+        </a>
 
-    <a href="{% url 'download_qr_png' qr_code.pk %}">
-        Download PNG
-    </a>
+        <a href="{% url 'download_qr_svg' qr_code.pk %}">
+            Download SVG
+        </a>
 
-    <a href="{% url 'download_qr_svg' qr_code.pk %}">
-        Download SVG
-    </a>
+        <a href="{% url 'Qr_history' %}" class="back-link">
+            Back to History
+        </a>
 
-</div>
-
-    <a href="{% url 'Qr_history' %}">
-        Back to History
-    </a>
+    </div>
 
 </div>
 
-</body>
-</html>
+{% endblock %}

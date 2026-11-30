@@ -1,83 +1,123 @@
 
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>QR Code History</title>
+{% extends 'base.html' %}
 
-    <style>
-        * {
-            box-sizing: border-box;
-        }
+{% block title %}QR Code History{% endblock %}
 
-        body {
-            font-family: Arial, sans-serif;
-            background: #f4f6f9;
-            margin: 0;
-            padding: 40px 20px;
-            color: #222;
-        }
+{% block extra_css %}
+<style>
+    .container {
+        max-width: 900px;
+        margin: auto;
+        background: white;
+        padding: 30px;
+        border-radius: 12px;
+        box-shadow: 0 5px 20px rgba(0,0,0,.08);
+    }
 
+    h1 {
+        text-align: center;
+        margin-bottom: 25px;
+    }
+
+    .top-link {
+        display: inline-block;
+        margin-bottom: 20px;
+        color: #0040ff;
+        text-decoration: none;
+    }
+
+    .qr-item {
+        padding: 18px 0;
+        border-bottom: 1px solid #eee;
+    }
+
+    .qr-item:last-child {
+        border-bottom: none;
+    }
+
+    .qr-item h3 {
+        margin: 0 0 8px;
+    }
+
+    .qr-item h3 a {
+        color: #1f2937;
+        text-decoration: none;
+    }
+
+    .qr-item h3 a:hover {
+        color: #0040ff;
+    }
+
+    .details {
+        color: #666;
+        font-size: 14px;
+        margin: 7px 0;
+    }
+
+    .status {
+        font-weight: bold;
+    }
+
+    .active {
+        color: #15803d;
+    }
+
+    .inactive {
+        color: #dc2626;
+    }
+
+    .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-top: 15px;
+    }
+
+    .actions a {
+        text-decoration: none;
+        font-size: 14px;
+        color: #0040ff;
+    }
+
+    .actions a:hover {
+        text-decoration: underline;
+    }
+
+    .delete-link {
+        color: #dc2626 !important;
+    }
+
+    .empty {
+        text-align: center;
+        color: #666;
+        padding: 35px 0;
+    }
+
+    .create-link {
+        display: inline-block;
+        margin-top: 15px;
+        padding: 11px 18px;
+        background: #0040ff;
+        color: white;
+        text-decoration: none;
+        border-radius: 7px;
+    }
+
+    @media (max-width: 480px) {
         .container {
-            max-width: 900px;
-            margin: auto;
-            background: white;
-            padding: 30px;
-            border-radius: 12px;
-            box-shadow: 0 5px 20px rgba(0,0,0,.08);
+            padding: 20px;
         }
+    }
+</style>
+{% endblock %}
 
-        h1 {
-            text-align: center;
-        }
 
-        .top-link {
-            display: inline-block;
-            margin-bottom: 20px;
-            color: #0040ff;
-            text-decoration: none;
-        }
-
-        .qr-item {
-            padding: 18px 0;
-            border-bottom: 1px solid #eee;
-        }
-
-        .qr-item:last-child {
-            border-bottom: none;
-        }
-
-        .qr-item h3 {
-            margin: 0 0 8px;
-        }
-
-        .details {
-            color: #666;
-            font-size: 14px;
-            margin: 5px 0;
-        }
-
-        .empty {
-            text-align: center;
-            color: #666;
-            padding: 35px 0;
-        }
-
-        @media (max-width: 480px) {
-            .container {
-                padding: 20px;
-            }
-        }
-    </style>
-</head>
-
-<body>
+{% block content %}
 
 <main class="container">
 
     <a href="{% url 'Qr_generator' %}" class="top-link">
-        ← Back to QR Generator
+        &larr; Back to QR Generator
     </a>
 
     <h1>My QR Code History</h1>
@@ -89,10 +129,10 @@
             <article class="qr-item">
 
                 <h3>
-    <a href="{% url 'Qr_detail' qr.pk %}">
-        {{ qr.name }}
-    </a>
-</h3>
+                    <a href="{% url 'Qr_detail' qr.pk %}">
+                        {{ qr.name }}
+                    </a>
+                </h3>
 
                 <p class="details">
                     Type: {{ qr.get_qr_type_display }}
@@ -109,29 +149,53 @@
                 <p class="details">
                     Status:
                     {% if qr.is_active %}
-                        Active
+                        <span class="status active">Active</span>
                     {% else %}
-                        Inactive
+                        <span class="status inactive">Inactive</span>
                     {% endif %}
                 </p>
-                 <a href="{% url 'Qr_delete' qr.pk %}">
-    Delete
-</a>
+
+                <div class="actions">
+
+                    <a href="{% url 'Qr_detail' qr.pk %}">
+                        View details
+                    </a>
+
+                    <a href="{% url 'Qr_edit' qr.pk %}">
+                        Edit
+                    </a>
+
+                    <a href="{% url 'download_qr_png' qr.pk %}">
+                        Download PNG
+                    </a>
+
+                    <a href="{% url 'download_qr_svg' qr.pk %}">
+                        Download SVG
+                    </a>
+
+                    <a href="{% url 'Qr_delete' qr.pk %}"
+                       class="delete-link">
+                        Delete
+                    </a>
+
+                </div>
 
             </article>
-           
 
         {% endfor %}
 
     {% else %}
 
-        <p class="empty">
-            You haven't generated any QR codes yet.
-        </p>
+        <div class="empty">
+            <p>You haven't generated any QR codes yet.</p>
+
+            <a href="{% url 'Qr_generator' %}" class="create-link">
+                Create Your First QR Code
+            </a>
+        </div>
 
     {% endif %}
 
 </main>
 
-</body>
-</html>
+{% endblock %}

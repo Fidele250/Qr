@@ -1,0 +1,67 @@
+
+{% extends 'base.html' %}
+
+{% block title %}Create Account{% endblock %}
+
+{% block content %}
+<div class="auth-container">
+    <h2>Create Your Account</h2>
+
+    {% if messages %}
+        {% for message in messages %}
+            <p>{{ message }}</p>
+        {% endfor %}
+    {% endif %}
+
+    <form method="POST">
+        {% csrf_token %}
+
+        <div>
+            <label for="username">Username</label>
+            <input
+                type="text"
+                name="username"
+                id="username"
+                required
+            >
+        </div>
+
+        <div>
+            <label for="email">Email Address</label>
+            <input
+                type="email"
+                name="email"
+                id="email"
+                required
+            >
+        </div>
+
+        <div>
+            <label for="password">Password</label>
+            <input
+                type="password"
+                name="password"
+                id="password"
+                required
+            >
+        </div>
+
+        <div>
+            <label for="confirm_password">Confirm Password</label>
+            <input
+                type="password"
+                name="confirm_password"
+                id="confirm_password"
+                required
+            >
+        </div>
+
+        <button type="submit">Register</button>
+    </form>
+
+    <p>
+        Already have an account?
+        <a href="{% url 'login' %}">Login</a>
+    </p>
+</div>
+{% endblock %}
