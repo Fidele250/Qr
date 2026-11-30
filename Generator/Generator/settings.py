@@ -1,4 +1,3 @@
-
 """
 Django settings for Generator project.
 """
@@ -10,7 +9,10 @@ from dotenv import load_dotenv
 
 # Build paths
 BASE_DIR = Path(__file__).resolve().parent.parent
-load_dotenv(BASE_DIR.parent / '.env')
+if (BASE_DIR.parent / '.env').exists():
+    load_dotenv(BASE_DIR.parent / '.env')
+else:
+    load_dotenv(BASE_DIR / '.env')
 
 # Security settings
 SECRET_KEY = os.getenv(
@@ -85,6 +87,8 @@ if DATABASE_URL:
             ssl_require=True,
         )
     }
+    if ':6543' in DATABASE_URL:
+        DATABASES['default']['DISABLE_SERVER_SIDE_CURSORS'] = True
 else:
     DATABASES = {
         'default': {
@@ -164,7 +168,6 @@ CACHES = {
 # GeoIP
 GEOIP_PATH = BASE_DIR / 'geoip'
 
-
 # Supabase S3 Storage
 AWS_ACCESS_KEY_ID = os.getenv('SUPABASE_S3_ACCESS_KEY_ID')
 AWS_SECRET_ACCESS_KEY = os.getenv('SUPABASE_S3_SECRET_ACCESS_KEY')
@@ -178,9 +181,6 @@ AWS_S3_ADDRESSING_STYLE = 'path'
 AWS_DEFAULT_ACL = None
 AWS_QUERYSTRING_AUTH = True
 AWS_S3_FILE_OVERWRITE = False
-
-
-
 
 if not DEBUG:
     SECURE_SSL_REDIRECT = True
