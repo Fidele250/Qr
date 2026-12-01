@@ -44,6 +44,7 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
     'storages',
     'GenerateQr',
+    'anymail',
 ]
 
 MIDDLEWARE = [
@@ -143,18 +144,19 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 # Custom user model
 AUTH_USER_MODEL = 'GenerateQr.CustomUser'
 
-# Email configuration
-EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
-EMAIL_HOST = 'smtp.gmail.com'
-EMAIL_PORT = 587
-EMAIL_USE_TLS = True
-EMAIL_USE_SSL = False
 
-EMAIL_HOST_USER = os.getenv('EMAIL_HOST_USER')
-EMAIL_HOST_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD')
+# Email configuration - Resend
+EMAIL_BACKEND = 'anymail.backends.resend.EmailBackend'
 
-DEFAULT_FROM_EMAIL = EMAIL_HOST_USER
+ANYMAIL = {
+    'RESEND_API_KEY': os.getenv('RESEND_API_KEY'),
+}
+
+DEFAULT_FROM_EMAIL = 'onboarding@resend.dev'
+
 PASSWORD_RESET_TIMEOUT = 60 * 60
+
+
 
 # Cache
 CACHES = {
