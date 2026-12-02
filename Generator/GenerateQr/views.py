@@ -3,6 +3,7 @@ import base64
 import ipaddress
 import re
 import uuid
+import json
 
 import geoip2.database
 
@@ -29,6 +30,9 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.encoding import force_bytes, force_str
+from django.http import JsonResponse
+from firebase_admin import exceptions as firebase_exceptions
+from GenerateQr.firebase_utils import verify_firebase_token
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from django.views.decorators.http import require_POST
 
@@ -42,6 +46,7 @@ from .forms import (
 )
 from .models import QRcode, QRDesign, QRScan
 from .services.qr_generator import generate_qr, generate_qr_svg
+
 
 
 # ---------------------------------------------------------
@@ -508,23 +513,32 @@ def download_qr_svg(request, pk):
 # ---------------------------------------------------------
 # SCAN TRACKING HELPERS
 # ---------------------------------------------------------
-
 def get_scanner_ip(request):
     """
-    Get the direct connection IP.
-    Forwarded headers are intentionally not trusted here.
+    Get the visitor IP forwarded by Render.
     """
 
-    ip = request.META.get('REMOTE_ADDR')
+    forwarded_for = request.META.get(
+        'HTTP_X_FORWARDED_FOR',
+        ''
+    )
 
-    if not ip:
-        return None
+    if forwarded_for:
+        # Render provides the client address first.
+        ip = forwarded_for.split(',')[0].strip()
+    else:
+        ip = request.META.get('REMOTE_ADDR', '')
 
     try:
-        return str(ipaddress.ip_address(ip))
-    except ValueError:
-        return None
+        parsed_ip = ipaddress.ip_address(ip)
 
+        if parsed_ip.is_global:
+            return str(parsed_ip)
+
+    except ValueError:
+        pass
+
+    return None
 
 def get_device_type(user_agent):
     user_agent = user_agent.lower()
@@ -676,120 +690,6 @@ def qr_analytics(request):
     )
 
 
-# ---------------------------------------------------------
-# REGISTRATION
-# ---------------------------------------------------------
-
-def register(request):
-
-    if request.user.is_authenticated:
-        return redirect('Qr_generator')
-
-    if request.method == 'POST':
-
-        username = request.POST.get(
-            'username', ''
-        ).strip()
-
-        email = request.POST.get(
-            'email', ''
-        ).strip()
-
-        password = request.POST.get('password', '')
-        confirm_password = request.POST.get(
-            'confirm_password', ''
-        )
-
-        User = get_user_model()
-
-        if not email or not username or not password:
-            messages.error(
-                request,
-                'All fields should be filled.'
-            )
-
-        elif password != confirm_password:
-            messages.error(
-                request,
-                'Passwords did not match.'
-            )
-
-        elif User.objects.filter(
-            username__iexact=username
-        ).exists():
-            messages.error(
-                request,
-                'Username already exists.'
-            )
-
-        elif User.objects.filter(
-            email__iexact=email
-        ).exists():
-            messages.error(
-                request,
-                'Email already registered.'
-            )
-
-        else:
-
-            user = User(
-                username=username,
-                email=email
-            )
-
-            try:
-                validate_password(password, user=user)
-
-                user = User.objects.create_user(
-                    username=username,
-                    email=email,
-                    password=password,
-                    is_active=False
-                )
-
-                uid = urlsafe_base64_encode(
-                    force_bytes(user.pk)
-                )
-
-                token = default_token_generator.make_token(user)
-
-                verification_url = request.build_absolute_uri(
-                    reverse(
-                        'verify_email',
-                        kwargs={
-                            'uidb64': uid,
-                            'token': token,
-                        }
-                    )
-                )
-
-                send_mail(
-                    'Verify your QR Generator account',
-                    f'Hello {username},\n\n'
-                    f'Please verify your email by clicking this link:\n'
-                    f'{verification_url}\n\n'
-                    'If you did not create this account, ignore this email.',
-                    settings.DEFAULT_FROM_EMAIL,
-                    [email],
-                    fail_silently=False,
-                )
-
-                messages.success(
-                    request,
-                    'Registration successful! Check your email to activate your account.'
-                )
-
-                return redirect('login')
-
-            except ValidationError as error:
-                for message in error.messages:
-                    messages.error(request, message)
-
-    return render(
-        request,
-        'GenerateQr/register.html'
-    )
-
 
 # ---------------------------------------------------------
 # EMAIL VERIFICATION
@@ -848,6 +748,13 @@ def resend_verification(request):
         'email', ''
     ).strip().lower()
 
+    if not email:
+        messages.error(
+            request,
+            'Please enter your registered email address.'
+        )
+        return redirect('login')
+
     cache_key = f'verification_resend_{email}'
 
     if cache.get(cache_key):
@@ -865,47 +772,64 @@ def resend_verification(request):
     ).first()
 
     if user:
+        request.session['resend_verification_email'] = user.email
 
-        uid = urlsafe_base64_encode(
-            force_bytes(user.pk)
-        )
-
-        token = default_token_generator.make_token(user)
-
-        verification_url = request.build_absolute_uri(
-            reverse(
-                'verify_email',
-                kwargs={
-                    'uidb64': uid,
-                    'token': token,
-                }
-            )
-        )
-
-        send_mail(
-            'Verify your QR Generator account',
-            f'Hello {user.username},\n\n'
-            f'Please verify your email using this link:\n'
-            f'{verification_url}',
-            settings.DEFAULT_FROM_EMAIL,
-            [user.email],
-            fail_silently=False,
-        )
-
-    cache.set(cache_key, True, timeout=60)
+    cache.set(
+        cache_key,
+        True,
+        timeout=60
+    )
 
     messages.success(
         request,
-        'If an unverified account exists with that email, '
-        'a verification link has been sent.'
+        'If an unverified account exists with that email, you can request another verification email.'
     )
 
     return redirect('login')
 
 
+
+@require_POST
+def firebase_resend_verification(request):
+
+    email = request.session.get(
+        'resend_verification_email'
+    )
+
+    if not email:
+        return JsonResponse({
+            'success': False,
+            'message': 'Please request verification again.'
+        }, status=400)
+
+    User = get_user_model()
+
+    user = User.objects.filter(
+        email__iexact=email,
+        is_active=False
+    ).first()
+
+    if not user:
+        request.session.pop(
+            'resend_verification_email',
+            None
+        )
+
+        return JsonResponse({
+            'success': False,
+            'message': 'No pending verification was found.'
+        }, status=404)
+
+    return JsonResponse({
+        'success': True,
+        'email': user.email
+    })
+
+
 # ---------------------------------------------------------
 # LOGIN
 # ---------------------------------------------------------
+
 
 def user_login(request):
 
@@ -939,12 +863,24 @@ def user_login(request):
 
         User = get_user_model()
 
+        # Find the account using username or email.
+        candidate = User.objects.filter(
+            username__iexact=username_or_email
+        ).first()
+
+        if candidate is None:
+            candidate = User.objects.filter(
+                email__iexact=username_or_email
+            ).first()
+
+        # Authenticate using the username.
         user = authenticate(
             request,
             username=username_or_email,
             password=password
         )
 
+        # If username authentication fails, try email.
         if user is None:
 
             try:
@@ -961,9 +897,74 @@ def user_login(request):
             except User.DoesNotExist:
                 user = None
 
+        # Handle inactive accounts.
+        if user is None and candidate is not None:
+
+            if candidate.check_password(password):
+
+                if not candidate.is_active:
+
+                    try:
+                        from firebase_admin import auth
+
+                        firebase_user = auth.get_user_by_email(
+                            candidate.email
+                        )
+
+                        if firebase_user.email_verified:
+
+                            candidate.is_active = True
+
+                            candidate.save(
+                                update_fields=['is_active']
+                            )
+
+                            # Authenticate again after activation.
+                            user = authenticate(
+                                request,
+                                username=candidate.get_username(),
+                                password=password
+                            )
+
+                        else:
+                            messages.error(
+                                request,
+                                'Please verify your email before logging in.'
+                            )
+
+                            return render(
+                                request,
+                                'GenerateQr/login.html'
+                            )
+
+                    except auth.UserNotFoundError:
+
+                        messages.error(
+                            request,
+                            'Your Firebase account could not be found. Please contact support.'
+                        )
+
+                        return render(
+                            request,
+                            'GenerateQr/login.html'
+                        )
+
+                    except Exception:
+
+                        messages.error(
+                            request,
+                            'Email verification could not be checked. Please try again later.'
+                        )
+
+                        return render(
+                            request,
+                            'GenerateQr/login.html'
+                        )
+
         if user is not None:
 
             cache.delete(cache_key)
+
             login(request, user)
 
             messages.success(
@@ -1493,3 +1494,207 @@ def super_qr_scan_detail(request, pk):
         'GenerateQr/super_qr_scan_detail.html',
         {'scan': scan}
     )
+
+
+
+
+# ---------------------------------------------------------
+# REGISTRATION
+# ---------------------------------------------------------
+# FIREBASE
+
+
+def register(request):
+
+    if request.user.is_authenticated:
+        return redirect('Qr_generator')
+
+    return render(
+        request,
+        'GenerateQr/register.html'
+    )
+
+
+@require_POST
+def firebase_register(request):
+
+    if request.user.is_authenticated:
+        return JsonResponse({
+            'success': False,
+            'message': 'You are already logged in.'
+        }, status=400)
+
+    try:
+        data = json.loads(request.body)
+
+        username = data.get('username', '').strip()
+        email = data.get('email', '').strip().lower()
+        password = data.get('password', '')
+        id_token = data.get('id_token', '')
+
+        if not all([username, email, password, id_token]):
+            return JsonResponse({
+                'success': False,
+                'message': 'All fields are required.'
+            }, status=400)
+
+        # Verify that the request came from Firebase.
+        decoded_token = verify_firebase_token(id_token)
+
+        firebase_email = decoded_token.get('email', '').lower()
+
+        if firebase_email != email:
+            return JsonResponse({
+                'success': False,
+                'message': 'Firebase email does not match.'
+            }, status=400)
+
+        User = get_user_model()
+
+        if User.objects.filter(
+            username__iexact=username
+        ).exists():
+            return JsonResponse({
+                'success': False,
+                'message': 'Username already exists.'
+            }, status=400)
+
+        if User.objects.filter(
+            email__iexact=email
+        ).exists():
+            return JsonResponse({
+                'success': False,
+                'message': 'Email already registered.'
+            }, status=400)
+
+        user = User(
+            username=username,
+            email=email
+        )
+
+        validate_password(password, user=user)
+
+        User.objects.create_user(
+            username=username,
+            email=email,
+            password=password,
+            is_active=False
+        )
+
+        messages.success(
+            request,
+            'Registration successful! Check your email and verify your account before logging in.'
+        )
+
+        return JsonResponse({
+            'success': True,
+            'redirect_url': reverse('login')
+        })
+
+    except ValidationError as error:
+        return JsonResponse({
+            'success': False,
+            'message': ' '.join(error.messages)
+        }, status=400)
+
+    except (ValueError, KeyError, json.JSONDecodeError):
+        return JsonResponse({
+            'success': False,
+            'message': 'Invalid registration information.'
+        }, status=400)
+
+    except Exception:
+        return JsonResponse({
+            'success': False,
+            'message': 'Registration could not be completed. Please try again.'
+        }, status=400)
+
+    
+
+def password_reset_request(request):
+
+    return render(
+        request,
+        'GenerateQr/password_reset.html'
+    )
+
+def firebase_password_reset_complete(request):
+
+    return render(
+        request,
+        'GenerateQr/firebase_password_reset_complete.html'
+    )
+
+def password_reset_done(request):
+
+    return render(
+        request,
+        'GenerateQr/password_reset_done.html'
+    )
+
+@require_POST
+def firebase_sync_password(request):
+
+    try:
+        data = json.loads(request.body)
+
+        id_token = data.get('id_token', '')
+        new_password = data.get('new_password', '')
+
+        if not id_token or not new_password:
+            return JsonResponse({
+                'success': False,
+                'message': 'All fields are required.'
+            }, status=400)
+
+        decoded_token = verify_firebase_token(id_token)
+
+        email = decoded_token.get('email', '').lower()
+
+        if not email or not decoded_token.get('email_verified'):
+            return JsonResponse({
+                'success': False,
+                'message': 'Verified Firebase authentication is required.'
+            }, status=403)
+
+        User = get_user_model()
+
+        user = User.objects.filter(
+            email__iexact=email,
+            is_active=True
+        ).first()
+
+        if not user:
+            return JsonResponse({
+                'success': False,
+                'message': 'No active Django account was found.'
+            }, status=404)
+
+        validate_password(new_password, user=user)
+
+        user.set_password(new_password)
+
+        user.save(update_fields=['password'])
+
+        return JsonResponse({
+            'success': True,
+            'message': 'Password updated successfully.'
+        })
+
+    except ValidationError as error:
+        return JsonResponse({
+            'success': False,
+            'message': ' '.join(error.messages)
+        }, status=400)
+
+    except (ValueError, KeyError, json.JSONDecodeError):
+        return JsonResponse({
+            'success': False,
+            'message': 'Invalid request.'
+        }, status=400)
+
+    except Exception:
+        return JsonResponse({
+            'success': False,
+            'message': 'Password synchronization failed. Please try again.'
+        }, status=400)

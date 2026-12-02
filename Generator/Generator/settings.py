@@ -25,7 +25,7 @@ DEBUG = os.getenv('DEBUG', 'True').lower() == 'true'
 ALLOWED_HOSTS = [
     'localhost',
     '127.0.0.1',
-    '192.168.235.111',
+    '192.168.220.154',
 ]
 CSRF_TRUSTED_ORIGINS = [
     f"https://{os.getenv('RENDER_EXTERNAL_HOSTNAME')}"
@@ -190,3 +190,5 @@ if not DEBUG:
     CSRF_COOKIE_SECURE = True
     SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
     SECURE_HSTS_SECONDS = 3600
+
+LOGIN_URL = 'login'

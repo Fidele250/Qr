@@ -19,40 +19,28 @@ urlpatterns = [
     path(
     'resend-verification/',views.resend_verification,name='resend_verification'),
 
-    path(
+  path(
     'password-reset/',
-    auth_views.PasswordResetView.as_view(
-        template_name='GenerateQr/password_reset.html',
-        email_template_name='GenerateQr/password_reset_email.html',
-        subject_template_name='GenerateQr/password_reset_subject.txt',
-        success_url='/password-reset/done/'
-    ),
+    views.password_reset_request,
     name='password_reset'
 ),
 
 path(
     'password-reset/done/',
-    auth_views.PasswordResetDoneView.as_view(
-        template_name='GenerateQr/password_reset_done.html'
-    ),
+    views.password_reset_done,
     name='password_reset_done'
 ),
 
 path(
-    'reset/<uidb64>/<token>/',
-    auth_views.PasswordResetConfirmView.as_view(
-        template_name='GenerateQr/password_reset_confirm.html',
-        success_url='/reset/done/'
-    ),
-    name='password_reset_confirm'
+    'password-reset/complete/',
+    views.firebase_password_reset_complete,
+    name='firebase_password_reset_complete'
 ),
 
 path(
-    'reset/done/',
-    auth_views.PasswordResetCompleteView.as_view(
-        template_name='GenerateQr/password_reset_complete.html'
-    ),
-    name='password_reset_complete'
+    'firebase-sync-password/',
+    views.firebase_sync_password,
+    name='firebase_sync_password'
 ),
 
 path('', views.home, name='home'),
@@ -135,6 +123,18 @@ path(
     'super-dashboard/qr-scans/<int:pk>/',
     views.super_qr_scan_detail,
     name='super_qr_scan_detail'
+),
+
+path(
+    'firebase-register/',
+    views.firebase_register,
+    name='firebase_register'
+),
+
+path(
+    'firebase-resend-verification/',
+    views.firebase_resend_verification,
+    name='firebase_resend_verification'
 ),
 
     ]

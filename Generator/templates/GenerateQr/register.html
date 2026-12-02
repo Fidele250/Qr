@@ -32,9 +32,12 @@
                     {% endfor %}
                 </div>
             {% endif %}
+            <div id="registerError"
+     class="hidden mb-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+</div>
 
             <!-- REGISTRATION FORM -->
-            <form method="POST" class="space-y-5">
+            <form method="POST" id="registerForm" class="space-y-5">
                 {% csrf_token %}
 
                 <div>
@@ -131,5 +134,124 @@
     </div>
 
 </section>
+
+<script type="module">
+    import {
+        initializeApp
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+
+    import {
+        getAuth,
+        createUserWithEmailAndPassword,
+        sendEmailVerification,
+        deleteUser
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+
+    const firebaseConfig = {
+        apiKey: "AIzaSyD2j2F8quDII9iCIURXyYj9pdTrDgNZGxk",
+        authDomain: "qr-generator-f8a13.firebaseapp.com",
+        projectId: "qr-generator-f8a13",
+        storageBucket: "qr-generator-f8a13.firebasestorage.app",
+        messagingSenderId: "1043939596094",
+        appId: "1:1043939596094:web:f03207e53c3ef23a193e6f",
+        measurementId: "G-975L9P9C3G"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+
+    const form = document.getElementById('registerForm');
+    const errorBox = document.getElementById('registerError');
+
+    form.addEventListener('submit', async function(event) {
+
+        event.preventDefault();
+
+        errorBox.classList.add('hidden');
+
+        const button = form.querySelector(
+            'button[type="submit"]'
+        );
+
+        button.disabled = true;
+        button.textContent = 'Creating account...';
+
+        let firebaseUser = null;
+
+        try {
+
+            const username = form.username.value.trim();
+            const email = form.email.value.trim().toLowerCase();
+            const password = form.password.value;
+            const confirmPassword = form.confirm_password.value;
+
+            if (password !== confirmPassword) {
+                throw new Error('Passwords do not match.');
+            }
+
+            // Create the Firebase account.
+            const credential = await createUserWithEmailAndPassword(
+                auth,
+                email,
+                password
+            );
+
+            firebaseUser = credential.user;
+
+            // Send Firebase verification email.
+            await sendEmailVerification(firebaseUser);
+
+            // Obtain a Firebase ID token for Django.
+            const idToken = await firebaseUser.getIdToken();
+
+            // Send registration information to Django.
+            const response = await fetch(
+                "{% url 'firebase_register' %}",
+                {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': form.querySelector(
+                            '[name=csrfmiddlewaretoken]'
+                        ).value
+                    },
+                    body: JSON.stringify({
+                        username: username,
+                        email: email,
+                        password: password,
+                        id_token: idToken
+                    })
+                }
+            );
+
+            const result = await response.json();
+
+            if (!response.ok || !result.success) {
+
+                // Remove the Firebase account if Django rejected registration.
+                await deleteUser(firebaseUser);
+
+                throw new Error(
+                    result.message || 'Registration failed.'
+                );
+            }
+
+            window.location.href = result.redirect_url;
+
+        } catch (error) {
+
+            console.error('Registration error:', error);
+
+            errorBox.textContent =
+                error.message || 'Something went wrong. Please try again.';
+
+            errorBox.classList.remove('hidden');
+
+            button.disabled = false;
+            button.textContent = 'Create Account';
+        }
+
+    });
+</script>
 
 {% endblock %}
